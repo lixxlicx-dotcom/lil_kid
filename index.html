@@ -85,23 +85,22 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const CONFIG = {
   src: './lil_kid.glb',
-  audioSrc: './lagu.mp3',   // ganti nama file di sini jika nama file MP3 kamu berbeda
-  loopDuration: 11.0,
-  exportDuration: 20.0,
+  audioSrc: './lagu.mp3',
+  duration: 20.0,
+  bpm: 91.0,
   baseYawDeg: -8,
-  swingDeg: 42,
-  spinDeg: 402,
-  hover: 0.055,
+  hover: 0.045,
   fov: 30,
   bg: '#000000',
   text: 'EDIT BY BERLIN'
 };
 
-const D = CONFIG.loopDuration;
+const D = CONFIG.duration;
 const DEG = Math.PI / 180;
 const $ = id => document.getElementById(id);
 const lerp = (a, b, u) => a + (b - a) * u;
 const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeOutQuart = x => 1 - Math.pow(1 - x, 4);
 
 function showError(msg){
   const e = $('err'); e.style.display = 'block';
@@ -111,7 +110,7 @@ function showError(msg){
 addEventListener('error', ev => showError('ERROR: ' + (ev.message || ev.error)));
 addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason && (ev.reason.message || ev.reason))));
 
-/* ================== KONTROL LAGU (PLAY / PAUSE) ================== */
+/* ================== KONTROL LAGU (PLAY / PAUSE + SINKRON TIMELINE) ================== */
 const bgAudio = $('bgAudio');
 bgAudio.src = CONFIG.audioSrc;
 const bMusic = $('bMusic');
@@ -130,6 +129,8 @@ function updateMusicBtn(){
 bMusic.onclick = async () => {
   try {
     if (bgAudio.paused) {
+      bgAudio.currentTime = 0;
+      tl = 0;
       await bgAudio.play();
       isPlayingMusic = true;
     } else {
@@ -138,48 +139,74 @@ bMusic.onclick = async () => {
     }
     updateMusicBtn();
   } catch (err) {
-    showError('File lagu tidak ditemukan atau gagal diputar. Pastikan file "' + CONFIG.audioSrc.replace('./', '') + '" sudah diupload ke GitHub.');
+    showError('File lagu tidak ditemukan. Upload file audio dengan nama "' + CONFIG.audioSrc.replace('./', '') + '" ke folder GitHub.');
   }
 };
 
 bgAudio.addEventListener('ended', () => { isPlayingMusic = false; updateMusicBtn(); });
 
-/* ================== TIMELINE ROTASI & CAMERA DOLLY MULUS ================== */
+/* ================== KOREOGRAFI 20 DETIK — FASHION KILLA (91 BPM) ================== */
 function motionAt(t){
-  const cycle = Math.floor(t / D);
-  const lt = ((t % D) + D) % D;
-  const A = CONFIG.swingDeg * DEG;
-  const dir = (cycle % 2 === 1) ? -1 : 1;
+  t = ((t % D) + D) % D;
 
-  if (lt < 1.2) {
-    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0 };
-  } else if (lt < 3.6) {
-    const u = easeInOutCubic((lt - 1.2) / 2.4);
+  const beatPhase = (t * (CONFIG.bpm / 60.0)) % 1.0;
+  const beatKick = Math.pow(1.0 - beatPhase, 4.0);
+
+  if (t < 2.0) {
+    const u = t / 2.0;
+    const snap = u > 0.72 ? easeOutQuart((u - 0.72) / 0.28) : 0.0;
     return {
-      yaw: A * dir * u,
-      pitch: -0.04 * u,
-      roll: -0.045 * dir * u,
-      zoom: lerp(1.0, 0.85, u),
-      speed: Math.sin(u * Math.PI) * 0.35
+      yaw: lerp(0, 12 * DEG, snap),
+      pitch: lerp(-0.11, -0.02, snap),
+      roll: lerp(0, -0.06, snap),
+      camX: 0,
+      camY: lerp(-0.55, -0.10, snap),
+      zoom: lerp(1.04, 0.80, snap) - beatKick * 0.015,
+      speed: snap * 0.45,
+      beat: beatKick
     };
-  } else if (lt < 6.4) {
-    const u = easeInOutCubic((lt - 3.6) / 2.8);
+  } else if (t < 6.0) {
+    const u = (t - 2.0) / 4.0;
+    const sway = Math.sin(u * Math.PI * 2.0);
+    const punch = beatKick * 0.032;
     return {
-      yaw: lerp(A * dir, -A * dir, u),
-      pitch: Math.sin(u * Math.PI) * 0.03 - 0.04 * (1 - 2 * u),
-      roll: lerp(-0.045 * dir, 0.045 * dir, u),
-      zoom: lerp(0.85, 0.88, u),
-      speed: Math.sin(u * Math.PI) * 0.45
+      yaw: (12 * DEG * (1 - u)) + sway * 34 * DEG,
+      pitch: -0.02 + Math.cos(u * Math.PI * 2.0) * 0.04,
+      roll: -sway * 0.14,
+      camX: sway * 0.28,
+      camY: -0.08 + Math.sin(u * Math.PI * 2.0) * 0.08,
+      zoom: 0.80 - punch,
+      speed: Math.abs(Math.cos(u * Math.PI * 2.0)) * 0.40,
+      beat: beatKick
+    };
+  } else if (t < 15.0) {
+    const u = easeInOutCubic((t - 6.0) / 9.0);
+    const orbitYaw = lerp(-36 * DEG, 44 * DEG, u);
+    const punch = beatKick * 0.022;
+    return {
+      yaw: orbitYaw,
+      pitch: lerp(0.05, -0.06, u),
+      roll: lerp(0.05, -0.05, u),
+      camX: lerp(-0.35, 0.35, u),
+      camY: lerp(0.14, -0.12, u),
+      zoom: lerp(0.77, 0.82, Math.sin(u * Math.PI)) - punch,
+      speed: 0.18 + Math.sin(u * Math.PI) * 0.25,
+      beat: beatKick
     };
   } else {
-    const u = easeInOutCubic((lt - 6.4) / (D - 6.4));
-    const pull = Math.sin(u * Math.PI) * 0.10;
+    const u = easeInOutCubic((t - 15.0) / 5.0);
+    const startYaw = 44 * DEG;
+    const targetYaw = 360 * DEG;
+    const pullBack = Math.sin(u * Math.PI) * 0.16;
     return {
-      yaw: -A * dir + CONFIG.spinDeg * dir * DEG * u,
-      pitch: 0.04 * (1 - u),
-      roll: 0.045 * dir * (1 - u),
-      zoom: lerp(0.88, 1.0, u) + pull,
-      speed: Math.sin(u * Math.PI) * 1.0
+      yaw: lerp(startYaw, targetYaw, u),
+      pitch: lerp(-0.06, 0.0, u),
+      roll: lerp(-0.05, 0.0, u),
+      camX: lerp(0.35, 0.0, u),
+      camY: lerp(-0.12, 0.0, u),
+      zoom: lerp(0.80, 1.0, u) + pullBack - beatKick * 0.012 * (1 - u),
+      speed: Math.sin(u * Math.PI) * 1.05,
+      beat: beatKick
     };
   }
 }
@@ -189,14 +216,14 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.04;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.80;
+scene.environmentIntensity = 0.65;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -205,29 +232,29 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan Studio Bersih + Dramatic Rim-Light Sweep
-const keyLight = new THREE.SpotLight('#ffffff', 620, 0, 0.55, 0.75, 2);
+// Pencahayaan High-Fashion Smoked Titanium: Key Light Tajam + Rim Crimson-Violet & Cool Silver
+const keyLight = new THREE.SpotLight('#eef1f8', 560, 0, 0.52, 0.72, 2);
 keyLight.position.set(0, 6.5, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const sweepRim = new THREE.DirectionalLight('#ffffff', 2.8);
+const sweepRim = new THREE.DirectionalLight('#f4f6fc', 2.6);
 sweepRim.position.set(4, 3, -3);
 
-const rimRed = new THREE.DirectionalLight('#ff1a1a', 2.4);
+const rimRed = new THREE.DirectionalLight('#ff1830', 2.8);
 rimRed.position.set(6, 2.2, -4.5);
 
-const rimWhite = new THREE.DirectionalLight('#ffffff', 3.4);
-rimWhite.position.set(-6, 3.5, -4.2);
+const rimViolet = new THREE.DirectionalLight('#9b4dff', 1.35);
+rimViolet.position.set(-5.8, 3.2, -4.0);
 
-const fill = new THREE.HemisphereLight('#788296', '#000000', 0.22);
-scene.add(keyLight, keyLight.target, sweepRim, rimRed, rimWhite, fill);
+const fill = new THREE.HemisphereLight('#5c6275', '#000000', 0.16);
+scene.add(keyLight, keyLight.target, sweepRim, rimRed, rimViolet, fill);
 
 /* ================== POST PROCESSING CLEAN LUXURY ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.5, 0.88);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.26, 0.48, 0.86);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -277,17 +304,17 @@ const luxuryPass = new ShaderPass({
       col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + center * ca, 0.0, 1.0)).r, 0.65);
       col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - center * ca, 0.0, 1.0)).b, 0.65);
 
-      // 3. Anamorphic Silver Glint
+      // 3. Anamorphic Silver Glint pada highlight tepi titanium
       vec3 glint = vec3(0.0);
       for (int i = -5; i <= 5; i++) {
         float fi = float(i);
         vec2 sUv = clamp(uv + vec2(fi * 0.0065, 0.0), 0.0, 1.0);
         vec3 sCol = texture2D(tDiffuse, sUv).rgb;
-        float bright = max(0.0, dot(sCol, vec3(0.3, 0.6, 0.1)) - 0.66);
+        float bright = max(0.0, dot(sCol, vec3(0.3, 0.6, 0.1)) - 0.62);
         float w = exp(-abs(fi) * 0.45);
         glint += sCol * bright * w;
       }
-      col += glint * 0.18;
+      col += glint * 0.20;
 
       // 4. Film Grain 35mm tipis
       float grain = hash12(gl_FragCoord.xy + fract(uTime * 15.73) * 1000.0) - 0.5;
@@ -305,7 +332,7 @@ const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
-/* ================== ASAP 3D TIPIS & NATURAL MENGELILINGI OBJEK ================== */
+/* ================== ASAP 3D TIPIS & ELEGAN MENGALIR DI BELAKANG ================== */
 function makeSmokeTexture(){
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
@@ -313,13 +340,13 @@ function makeSmokeTexture(){
   ctx.clearRect(0, 0, 256, 256);
 
   const puffs = [
-    { x: 128, y: 128, r: 108, a: 0.14 },
-    { x: 96,  y: 112, r: 78,  a: 0.12 },
-    { x: 162, y: 136, r: 82,  a: 0.11 },
-    { x: 118, y: 158, r: 70,  a: 0.10 },
-    { x: 145, y: 98,  r: 68,  a: 0.10 },
-    { x: 84,  y: 145, r: 58,  a: 0.08 },
-    { x: 174, y: 110, r: 56,  a: 0.08 }
+    { x: 128, y: 128, r: 108, a: 0.13 },
+    { x: 96,  y: 112, r: 78,  a: 0.11 },
+    { x: 162, y: 136, r: 82,  a: 0.10 },
+    { x: 118, y: 158, r: 70,  a: 0.09 },
+    { x: 145, y: 98,  r: 68,  a: 0.09 },
+    { x: 84,  y: 145, r: 58,  a: 0.07 },
+    { x: 174, y: 110, r: 56,  a: 0.07 }
   ];
   puffs.forEach(p => {
     const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.r);
@@ -342,20 +369,20 @@ const smokeTex = makeSmokeTexture();
 const smokePuffs = [];
 
 const smokeSeeds = [
-  { x: -1.45, y:  0.32, z: -0.28, s: 1.55, op: 0.24, sp: 0.42, ph: 0.0 },
-  { x: -0.85, y:  0.48, z: -0.35, s: 1.45, op: 0.22, sp: 0.36, ph: 1.1 },
-  { x: -0.15, y:  0.44, z: -0.32, s: 1.60, op: 0.20, sp: 0.40, ph: 2.3 },
-  { x:  0.65, y:  0.46, z: -0.30, s: 1.50, op: 0.23, sp: 0.38, ph: 3.4 },
-  { x:  1.42, y:  0.28, z: -0.22, s: 1.65, op: 0.25, sp: 0.44, ph: 4.5 },
-  { x:  1.58, y: -0.22, z:  0.18, s: 1.35, op: 0.19, sp: 0.48, ph: 5.2 },
-  { x:  0.95, y: -0.45, z: -0.25, s: 1.55, op: 0.22, sp: 0.35, ph: 0.8 },
-  { x:  0.10, y: -0.48, z: -0.30, s: 1.60, op: 0.21, sp: 0.39, ph: 1.9 },
-  { x: -0.78, y: -0.42, z: -0.22, s: 1.48, op: 0.22, sp: 0.41, ph: 2.9 },
-  { x: -1.52, y: -0.20, z:  0.16, s: 1.38, op: 0.19, sp: 0.45, ph: 3.9 },
-  { x: -1.05, y:  0.15, z:  0.42, s: 1.15, op: 0.11, sp: 0.52, ph: 1.5 },
-  { x:  0.25, y: -0.18, z:  0.45, s: 1.20, op: 0.10, sp: 0.49, ph: 3.1 },
-  { x:  1.15, y:  0.12, z:  0.40, s: 1.15, op: 0.11, sp: 0.54, ph: 4.7 },
-  { x: -0.35, y:  0.22, z:  0.38, s: 1.10, op: 0.09, sp: 0.46, ph: 5.8 }
+  { x: -1.45, y:  0.32, z: -0.32, s: 1.50, op: 0.20, sp: 0.36, ph: 0.0 },
+  { x: -0.85, y:  0.48, z: -0.38, s: 1.40, op: 0.18, sp: 0.32, ph: 1.1 },
+  { x: -0.15, y:  0.44, z: -0.35, s: 1.55, op: 0.17, sp: 0.34, ph: 2.3 },
+  { x:  0.65, y:  0.46, z: -0.34, s: 1.45, op: 0.19, sp: 0.33, ph: 3.4 },
+  { x:  1.42, y:  0.28, z: -0.26, s: 1.60, op: 0.21, sp: 0.38, ph: 4.5 },
+  { x:  1.58, y: -0.22, z:  0.14, s: 1.30, op: 0.16, sp: 0.40, ph: 5.2 },
+  { x:  0.95, y: -0.45, z: -0.28, s: 1.50, op: 0.18, sp: 0.31, ph: 0.8 },
+  { x:  0.10, y: -0.48, z: -0.34, s: 1.55, op: 0.17, sp: 0.33, ph: 1.9 },
+  { x: -0.78, y: -0.42, z: -0.26, s: 1.42, op: 0.18, sp: 0.35, ph: 2.9 },
+  { x: -1.52, y: -0.20, z:  0.12, s: 1.34, op: 0.16, sp: 0.39, ph: 3.9 },
+  { x: -1.05, y:  0.15, z:  0.38, s: 1.10, op: 0.08, sp: 0.44, ph: 1.5 },
+  { x:  0.25, y: -0.18, z:  0.40, s: 1.15, op: 0.08, sp: 0.42, ph: 3.1 },
+  { x:  1.15, y:  0.12, z:  0.36, s: 1.10, op: 0.08, sp: 0.46, ph: 4.7 },
+  { x: -0.35, y:  0.22, z:  0.34, s: 1.05, op: 0.07, sp: 0.40, ph: 5.8 }
 ];
 
 smokeSeeds.forEach(cfg => {
@@ -441,7 +468,7 @@ function resetCamera(){
 resetCamera(); resize();
 addEventListener('resize', resize);
 
-/* ================== SHADER MATERIAL: DARK GUNMETAL + ULAR HITAM MENGILAP ================== */
+/* ================== SHADER MATERIAL: SMOKED TITANIUM + ULAR HITAM OBSIDIAN ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -469,22 +496,33 @@ function patchLivingSnake(m){
       .replace('#include <map_fragment>', `#include <map_fragment>
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
 
+        // Mata merah asli ular
         isEyeMask = smoothstep(0.42, 0.72, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
 
+        // Area ular & lelehan api + perut bawah
         float darkParts = 1.0 - smoothstep(0.24, 0.36, luma);
         float bottomBelly = 1.0 - smoothstep(-0.55, -0.43, vLocalPos.y);
 
         isSnakeMask = clamp(max(darkParts, bottomBelly), 0.0, 1.0) * (1.0 - isEyeMask);
 
-        vec3 deepBlack = vec3(0.001, 0.001, 0.002) + diffuseColor.rgb * 0.01;
-        diffuseColor.rgb = mix(diffuseColor.rgb, deepBlack, isSnakeMask);`)
+        // Grading huruf dari silver terang ke Smoked Titanium / Dark Pewter mewah (dengan kontras tinggi)
+        float contrastLuma = pow(clamp(luma, 0.0, 1.0), 1.38);
+        vec3 smokedTitanium = vec3(contrastLuma * 0.42, contrastLuma * 0.41, contrastLuma * 0.46) + vec3(0.015, 0.012, 0.020);
+
+        // Ular tetap hitam obsidian pekat mengilap
+        vec3 deepBlack = vec3(0.001, 0.001, 0.002) + diffuseColor.rgb * 0.008;
+
+        vec3 finalMetal = mix(smokedTitanium, deepBlack, isSnakeMask);
+        diffuseColor.rgb = mix(finalMetal, diffuseColor.rgb, isEyeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(0.14, 0.20, isSnakeMask);`)
+        // Smoked titanium sedikit brushed-gloss (0.21) agar pantulan perak lebih mewah & tidak terlalu putih, ular wet-gloss (0.19)
+        roughnessFactor = mix(0.21, 0.19, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(0.95, 0.0, isSnakeMask);`)
+        metalnessFactor = mix(0.92, 0.0, isSnakeMask);`)
       .replace('#include <envmap_fragment>', `#include <envmap_fragment>
         #ifdef USE_ENVMAP
-          outgoingLight *= mix(1.0, 0.18, isSnakeMask);
+          // Redam pantulan lingkungan putih berlebihan di huruf titanium & ular hitam
+          outgoingLight *= mix(0.68, 0.16, isSnakeMask);
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (isEyeMask > 0.05) {
@@ -493,7 +531,7 @@ function patchLivingSnake(m){
           totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.2 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-luxury-smoke-v14';
+  m.customProgramCacheKey = () => 'lk-smoked-titanium-v16';
   m.needsUpdate = true;
 }
 
@@ -509,7 +547,7 @@ function tuneMaterials(root){
       seen.add(m);
       if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
         m.envMap = envTex;
-        m.envMapIntensity = 1.25;
+        m.envMapIntensity = 1.15;
         m.needsUpdate = true;
         patchLivingSnake(m);
       }
@@ -560,7 +598,7 @@ loader.load(CONFIG.src + '?v=3', gltf => {
   showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err));
 });
 
-/* ================== EXPORT VIDEO HD 60FPS (20 DETIK + AUDIO LAGU JIKA TERSEDIA) ================== */
+/* ================== EXPORT VIDEO HD 60FPS (20 DETIK + AUDIO FASHION KILLA) ================== */
 let lastExportUrl = null, lastExportFile = null, exporting = false;
 function closeRecOverlay(){
   $('recOverlay').classList.remove('active');
@@ -592,10 +630,10 @@ function exportFrame(tlv, clk){
 $('bRec20').onclick = () => {
   if (exporting) return;
   if (!modelReady) return showError('Model belum selesai dimuat.');
-  exportVideo60FPS(CONFIG.exportDuration);
+  exportVideo60FPS(CONFIG.duration);
 };
 
-async function decodeAudioIfAvailable(exportDur){
+async function decodeAudioIfAvailable(){
   try {
     const resp = await fetch(CONFIG.audioSrc);
     if (!resp.ok) return null;
@@ -638,9 +676,8 @@ async function runExport(exportDur){
   const bitrate = isPhone ? 12000000 : 18000000;
   const totalFrames = Math.round(exportDur * fps), dt = 1 / fps;
 
-  // Cek apakah lagu.mp3 ada untuk ikut dimasukkan ke MP4
   const decodedAudio = (typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined')
-    ? await decodeAudioIfAvailable(exportDur)
+    ? await decodeAudioIfAvailable()
     : null;
 
   renderingVideo = true;
@@ -675,7 +712,6 @@ async function runExport(exportDur){
       if (!chosen) { encoder.close(); throw new Error('Codec H.264 tidak didukung'); }
       encoder.configure({ codec: chosen, width: W, height: H, bitrate, framerate: fps });
 
-      // Encode audio AAC jika file lagu tersedia
       if (hasAudioTrack) {
         try {
           const aEnc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: e => console.warn(e) });
@@ -788,11 +824,11 @@ async function runExport(exportDur){
   recActions.style.display = 'flex';
 }
 
-/* ================== LOOP ANIMASI, ASAP 3D & CAMERA DOLLY ================== */
+/* ================== LOOP ANIMASI, BEAT-SYNC, ASAP 3D & CAMERA DOLLY ================== */
 let tl = 0, last = performance.now();
 let blinkAt = 1.4, blinkStart = -1;
 
-function updateLivingEffects(now){
+function updateLivingEffects(now, beat){
   let k = 0;
   if (blinkStart < 0 && now >= blinkAt) blinkStart = now;
   if (blinkStart >= 0) {
@@ -805,24 +841,25 @@ function updateLivingEffects(now){
     }
   }
   liveUniforms.uBlink.value = k;
-  liveUniforms.uPulse.value = 0.85 + 0.25 * Math.sin(now * 2.6);
+  liveUniforms.uPulse.value = 0.85 + 0.35 * beat;
   liveUniforms.uTime.value = now;
 }
 
 function update(tlv, clock, forceCamera = false){
   const m = motionAt(tlv);
   pivot.rotation.y = m.yaw + CONFIG.baseYawDeg * DEG;
-  pivot.rotation.x = m.pitch + Math.sin(clock * 2.1) * 0.012;
+  pivot.rotation.x = m.pitch + Math.sin(clock * 2.1) * 0.010;
   pivot.rotation.z = m.roll;
 
-  holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.5) * CONFIG.hover;
+  holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.0) * CONFIG.hover;
 
-  // Dramatic Rim-Light Sweep
-  const sweepAngle = (2 * Math.PI * tlv) / D;
+  // Dramatic Rim-Light Sweep menyapu permukaan Smoked Titanium + denyut beat
+  const sweepAngle = (2 * Math.PI * tlv) / 10.0;
+  sweepRim.intensity = 2.5 + m.beat * 1.1;
   sweepRim.position.set(Math.sin(sweepAngle) * 5.2, 2.5 + Math.cos(sweepAngle) * 1.2, -2.5 + Math.cos(sweepAngle) * 2.2);
 
-  // Animasi kepulan asap 3D lembut
-  smokeGroup.rotation.y = pivot.rotation.y * 0.35;
+  // Animasi kepulan asap 3D lembut mengalir di belakang huruf
+  smokeGroup.rotation.y = pivot.rotation.y * 0.30;
   for (let i = 0; i < smokePuffs.length; i++) {
     const p = smokePuffs[i];
     const t = clock * p.cfg.sp + p.cfg.ph;
@@ -835,18 +872,18 @@ function update(tlv, clock, forceCamera = false){
     p.mat.opacity = p.cfg.op * (0.85 + 0.15 * Math.sin(t * 1.3));
   }
 
-  // Dynamic Camera Dolly + Handheld Micro-Shake halus
+  // Koreografi Kamera (Low-Angle -> Dutch Angle -> Close-Up Orbit -> 360 Pull-Back)
   if (!userInteracting || forceCamera) {
-    const shakeX = Math.sin(clock * 2.0) * 0.018 + Math.sin(clock * 4.2) * 0.006 * m.speed;
-    const shakeY = Math.cos(clock * 1.7) * 0.016 + Math.cos(clock * 3.8) * 0.006 * m.speed;
-    controls.target.set(shakeX * 0.45, shakeY * 0.45, 0);
-    camera.position.set(shakeX, shakeY, baseDist * m.zoom);
+    const shakeX = Math.sin(clock * 2.0) * 0.015 + Math.sin(clock * 4.2) * 0.005 * m.speed;
+    const shakeY = Math.cos(clock * 1.7) * 0.014 + Math.cos(clock * 3.8) * 0.005 * m.speed;
+    controls.target.set(m.camX * 0.25 + shakeX * 0.4, m.camY * 0.25 + shakeY * 0.4, 0);
+    camera.position.set(m.camX + shakeX, m.camY + shakeY, baseDist * m.zoom);
   }
 
   luxuryPass.uniforms.uTime.value = clock;
   luxuryPass.uniforms.uSpeed.value = m.speed;
 
-  if (modelReady) updateLivingEffects(clock);
+  if (modelReady) updateLivingEffects(clock, m.beat);
 }
 
 renderer.setAnimationLoop(() => {
@@ -856,7 +893,12 @@ renderer.setAnimationLoop(() => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const clock = now / 1000;
-    tl = (tl + dt) % (D * 2);
+
+    if (isPlayingMusic && !bgAudio.paused && isFinite(bgAudio.currentTime)) {
+      tl = bgAudio.currentTime % D;
+    } else {
+      tl = (tl + dt) % D;
+    }
 
     update(tl, clock);
     controls.update();
