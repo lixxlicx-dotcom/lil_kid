@@ -96,6 +96,7 @@ const DEG = Math.PI / 180;
 const $ = id => document.getElementById(id);
 const lerp = (a, b, u) => a + (b - a) * u;
 const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
 
 function showError(msg){
   const e = $('err'); e.style.display = 'block';
@@ -105,28 +106,38 @@ function showError(msg){
 addEventListener('error', ev => showError('ERROR: ' + (ev.message || ev.error)));
 addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason && (ev.reason.message || ev.reason))));
 
+/* ================== TIMELINE ROTASI & CAMERA DOLLY (AWGE STYLE) ================== */
 function motionAt(t){
   t = ((t % D) + D) % D;
   const A = CONFIG.swingDeg * DEG;
 
   if (t < 1.2) {
-    return { yaw: 0, pitch: 0, roll: 0 };
+    // Hero pose depan
+    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0 };
   } else if (t < 3.6) {
+    // Noleh ke kiri + kamera maju mendekat (dolly-in)
     const u = easeInOutCubic((t - 1.2) / 2.4);
-    return { yaw: A * u, pitch: -0.04 * u, roll: -0.045 * u };
+    return { yaw: A * u, pitch: -0.04 * u, roll: -0.045 * u, zoom: lerp(1.0, 0.90, u), speed: Math.sin(u * Math.PI) * 0.4 };
   } else if (t < 6.4) {
+    // Menyapu ke kanan + kamera tetap close-up
     const u = easeInOutCubic((t - 3.6) / 2.8);
     return {
       yaw: lerp(A, -A, u),
       pitch: Math.sin(u * Math.PI) * 0.03 - 0.04 * (1 - 2 * u),
-      roll: lerp(-0.045, 0.045, u)
+      roll: lerp(-0.045, 0.045, u),
+      zoom: lerp(0.90, 0.92, u),
+      speed: Math.sin(u * Math.PI) * 0.5
     };
   } else {
+    // Putaran penuh 360° + kamera pull-back dinamis
     const u = easeInOutCubic((t - 6.4) / (D - 6.4));
+    const pull = Math.sin(u * Math.PI) * 0.06;
     return {
       yaw: -A + CONFIG.spinDeg * DEG * u,
       pitch: 0.04 * (1 - u),
-      roll: 0.045 * (1 - u)
+      roll: 0.045 * (1 - u),
+      zoom: lerp(0.92, 1.0, u) + pull,
+      speed: Math.sin(u * Math.PI) * 1.0
     };
   }
 }
@@ -136,14 +147,14 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.78;
+scene.environmentIntensity = 0.80;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -152,46 +163,81 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan bersih seperti video referensi (tanpa lampu merah berlebih)
-const keyLight = new THREE.SpotLight('#ffffff', 580, 0, 0.55, 0.75, 2);
+// Pencahayaan Dark Gunmetal + Rim Light Merah & Putih
+const keyLight = new THREE.SpotLight('#ffffff', 600, 0, 0.55, 0.75, 2);
 keyLight.position.set(0, 6.5, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const rimRed = new THREE.DirectionalLight('#ff1a1a', 2.4);
+const rimRed = new THREE.DirectionalLight('#ff1a1a', 2.6);
 rimRed.position.set(6, 2.2, -4.5);
 
-const rimWhite = new THREE.DirectionalLight('#ffffff', 3.4);
+const rimWhite = new THREE.DirectionalLight('#ffffff', 3.5);
 rimWhite.position.set(-6, 3.5, -4.2);
 
-const fill = new THREE.HemisphereLight('#788296', '#000000', 0.2);
+const fill = new THREE.HemisphereLight('#788296', '#000000', 0.22);
 scene.add(keyLight, keyLight.target, rimRed, rimWhite, fill);
 
+/* ================== POST PROCESSING: BLOOM + CHROMATIC ABERRATION + 35MM GRAIN + VIGNETTE ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.26, 0.5, 0.88);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.5, 0.87);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-const titlePass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, tTitle: { value: null } },
+const awgePostPass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    tTitle: { value: null },
+    uTime: { value: 0 },
+    uAberration: { value: 0.0018 }
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse, tTitle; varying vec2 vUv;
+    uniform sampler2D tDiffuse, tTitle;
+    uniform float uTime, uAberration;
+    varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3  = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec2 uv = vUv;
+      vec2 center = uv - 0.5;
+      float dist = length(center);
+
+      // 1. Chromatic Aberration (RGB Split radial ala lensa analog AWGE)
+      vec2 offset = center * (dist * uAberration * 2.4);
+      float r = texture2D(tDiffuse, uv + offset).r;
+      float g = texture2D(tDiffuse, uv).g;
+      float b = texture2D(tDiffuse, uv - offset).b;
+      vec3 col = vec3(r, g, b);
+
+      // 2. Vignette Sinematik Halus di sudut layar
+      float vig = smoothstep(0.95, 0.28, dist);
+      col *= mix(0.68, 1.0, vig);
+
+      // 3. Film Grain 35mm bergerak (lebih kerasa di area abu-abu logam & bayangan)
+      float grain = hash12(gl_FragCoord.xy + fract(uTime * 13.37) * 1000.0) - 0.5;
+      col += grain * 0.032;
+
+      // 4. Overlay teks EDIT BY BERLIN tajam di atas grain
       vec4 ti = texture2D(tTitle, vUv);
-      gl_FragColor = vec4(mix(c, ti.rgb, ti.a), 1.0);
+      gl_FragColor = vec4(mix(clamp(col, 0.0, 1.0), ti.rgb, ti.a), 1.0);
     }`
 });
-composer.addPass(titlePass);
+composer.addPass(awgePostPass);
 
 const holder = new THREE.Group();
 const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
+/* ================== OVERLAY TEKS BAWAH (KECIL, PUTIH BERSIH, TENGAH) ================== */
 const isPhone = matchMedia('(pointer: coarse)').matches;
 let titleTex = null;
 function makeTitleTexture(W, H){
@@ -220,7 +266,7 @@ function makeTitleTexture(W, H){
 function setTitle(W, H){
   if (titleTex) titleTex.dispose();
   titleTex = makeTitleTexture(W, H);
-  titlePass.uniforms.tTitle.value = titleTex;
+  awgePostPass.uniforms.tTitle.value = titleTex;
 }
 function refreshTitle(){
   const W = isPhone ? 1080 : 1920;
@@ -229,16 +275,18 @@ function refreshTitle(){
 }
 if (document.fonts && document.fonts.load) document.fonts.load('600 40px Cinzel').then(refreshTitle).catch(() => {});
 
-let fitDist = 7.2, renderingVideo = false;
+/* ================== KAMERA LURUS PRESISI + DYNAMIC DOLLY ================== */
+let baseDist = 7.2, renderingVideo = false, userInteracting = false;
+controls.addEventListener('start', () => { userInteracting = true; });
+controls.addEventListener('end', () => { userInteracting = false; });
+
 function computeDist(){
   const v = camera.fov * DEG / 2, h = Math.atan(Math.tan(v) * camera.aspect);
   return (2 * 1.18) / Math.sin(Math.min(v, h));
 }
 function applyAspect(a){
   camera.aspect = a; camera.updateProjectionMatrix();
-  const nd = computeDist(), off = camera.position.clone().sub(controls.target);
-  if (off.lengthSq() > 1e-6) off.multiplyScalar(nd / Math.max(fitDist, 1e-3));
-  camera.position.copy(controls.target).add(off); fitDist = nd;
+  baseDist = computeDist();
 }
 function resize(){
   if (renderingVideo) return;
@@ -249,14 +297,15 @@ function resize(){
   refreshTitle();
 }
 function resetCamera(){
-  fitDist = computeDist();
+  baseDist = computeDist();
   controls.target.set(0, 0, 0);
-  camera.position.set(0, 0, fitDist);
+  camera.position.set(0, 0, baseDist);
   controls.update();
 }
 resetCamera(); resize();
 addEventListener('resize', resize);
 
+/* ================== SHADER MATERIAL: DARK GUNMETAL + ULAR HITAM MENGILAP ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -287,25 +336,19 @@ function patchLivingSnake(m){
         // Mata merah asli ular
         isEyeMask = smoothstep(0.42, 0.72, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
 
-        // 1. Bagian punggung/kepala ular & lelehan api yang memang gelap (luma < 0.34)
+        // Area gelap ular & lelehan api + perut bawah
         float darkParts = 1.0 - smoothstep(0.24, 0.36, luma);
-
-        // 2. Hanya perut ular yang melengkung paling bawah di bawah huruf (y < -0.45)
         float bottomBelly = 1.0 - smoothstep(-0.55, -0.43, vLocalPos.y);
 
         isSnakeMask = clamp(max(darkParts, bottomBelly), 0.0, 1.0) * (1.0 - isEyeMask);
 
-        // Huruf Silver Chrome dibiarkan 100% asli, ular dikunci ke hitam pekat
         vec3 deepBlack = vec3(0.001, 0.001, 0.002) + diffuseColor.rgb * 0.01;
         diffuseColor.rgb = mix(diffuseColor.rgb, deepBlack, isSnakeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        // Huruf tetap chrome mengilap (0.14), ular mengilap tajam (0.20)
         roughnessFactor = mix(0.14, 0.20, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        // Huruf full silver chrome (0.95), ular 0.0 agar tidak memantulkan abu-abu environment
         metalnessFactor = mix(0.95, 0.0, isSnakeMask);`)
       .replace('#include <envmap_fragment>', `#include <envmap_fragment>
-        // Redam pantulan lingkungan putih pada ular hitam agar tetap hitam pekat saat kena lampu
         #ifdef USE_ENVMAP
           outgoingLight *= mix(1.0, 0.18, isSnakeMask);
         #endif`)
@@ -316,7 +359,7 @@ function patchLivingSnake(m){
           totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.0 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-chrome-pureblack-v9';
+  m.customProgramCacheKey = () => 'lk-awge-gunmetal-v10';
   m.needsUpdate = true;
 }
 
@@ -341,6 +384,7 @@ function tuneMaterials(root){
   return firstMesh;
 }
 
+/* ================== MEMUAT MODEL ================== */
 let modelReady = false;
 const draco = new DRACOLoader();
 draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
@@ -382,6 +426,7 @@ loader.load(CONFIG.src + '?v=3', gltf => {
   showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err));
 });
 
+/* ================== EXPORT VIDEO HD 60FPS ================== */
 let lastExportUrl = null, lastExportFile = null, exporting = false;
 function closeRecOverlay(){
   $('recOverlay').classList.remove('active');
@@ -405,7 +450,7 @@ function setRenderResolution(w, h, pr = 1){
 }
 
 function exportFrame(tlv, clk){
-  update(tlv, clk);
+  update(tlv, clk, true);
   controls.update();
   composer.render();
 }
@@ -540,6 +585,7 @@ async function runExport(){
   recActions.style.display = 'flex';
 }
 
+/* ================== LOOP ANIMASI & CAMERA DOLLY ================== */
 let tl = 0, last = performance.now();
 let blinkAt = 1.4, blinkStart = -1;
 
@@ -560,13 +606,25 @@ function updateLivingEffects(now){
   liveUniforms.uTime.value = now;
 }
 
-function update(tlv, clock){
+function update(tlv, clock, forceCamera = false){
   const m = motionAt(tlv);
   pivot.rotation.y = m.yaw + CONFIG.baseYawDeg * DEG;
   pivot.rotation.x = m.pitch + Math.sin(clock * 2.1) * 0.012;
   pivot.rotation.z = m.roll;
 
   holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.5) * CONFIG.hover;
+
+  // Dynamic Camera Dolly + Handheld Micro-Shake (otomatis nonaktif jika user sedang drag manual)
+  if (!userInteracting || forceCamera) {
+    const shakeX = Math.sin(clock * 1.9) * 0.016 + Math.sin(clock * 4.3) * 0.006 * (0.3 + m.speed);
+    const shakeY = Math.cos(clock * 1.6) * 0.014 + Math.cos(clock * 3.7) * 0.006 * (0.3 + m.speed);
+    controls.target.set(shakeX * 0.5, shakeY * 0.5, 0);
+    camera.position.set(shakeX, shakeY, baseDist * m.zoom);
+  }
+
+  // Update shader Chromatic Aberration & Film Grain
+  awgePostPass.uniforms.uTime.value = clock;
+  awgePostPass.uniforms.uAberration.value = 0.0014 + m.speed * 0.0022;
 
   if (modelReady) updateLivingEffects(clock);
 }
