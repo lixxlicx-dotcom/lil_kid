@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LIL KID 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#050505; --ink:#ececf1; --dim:#9a9aa6; --red:#ff1a1a; --panel:rgba(14,14,18,.86); }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden;
+    font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  body{ display:flex; align-items:center; justify-content:center; }
+  #stage{ position:relative; width:min(100vw,calc(100vh * 16 / 9)); width:min(100vw,calc(100dvh * 16 / 9));
+    aspect-ratio:16/9; overflow:hidden; background:#000; touch-action:none; user-select:none; }
+  body.full #stage{ width:100vw; height:100vh; height:100dvh; aspect-ratio:auto; }
+  #stage canvas{ display:block; width:100%!important; height:100%!important; touch-action:none; }
+  body.idle #bar, body.idle #panel{ opacity:0; pointer-events:none; }
+  body.idle{ cursor:none; }
+  #recOverlay{ position:fixed; inset:0; z-index:35; background:rgba(0,0,0,.86); backdrop-filter:blur(10px);
+    display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px; }
+  #recOverlay.active{ display:flex; }
+  #recPct{ font:200 42px/1 ui-monospace,monospace; color:#fff; }
+  #recSub{ font-size:11px; letter-spacing:.22em; text-transform:uppercase; opacity:.78; max-width:440px; line-height:1.6; }
+  #recActions{ display:none; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:6px; }
+  #recActions a.btn{ text-decoration:none; display:inline-flex; align-items:center; background:#6d0a10; border-color:#ff3b3b; }
+
+  #bar{ position:fixed; z-index:5; left:max(12px,env(safe-area-inset-left)); top:max(12px,env(safe-area-inset-top));
+    right:12px; display:flex; flex-wrap:wrap; gap:8px; transition:opacity .3s; }
+  body.rec #bar, body.rec #panel{ opacity:0; pointer-events:none; }
+  button,.btn{ font:inherit; color:var(--ink); background:var(--panel); border:1px solid rgba(255,255,255,.16);
+    border-radius:10px; padding:9px 13px; min-height:40px; letter-spacing:.04em; cursor:pointer; backdrop-filter:blur(8px); }
+  button:hover{ border-color:rgba(255,255,255,.4); }
+  button.on{ border-color:var(--red); }
+  button.hot{ background:#6d0a10; border-color:#ff3b3b; }
+
+  #panel{ position:fixed; z-index:5; right:max(12px,env(safe-area-inset-right)); top:max(64px,calc(env(safe-area-inset-top) + 56px));
+    width:min(330px,calc(100vw - 24px)); max-height:calc(100% - 140px); overflow:auto; padding:12px 14px 14px;
+    background:var(--panel); border:1px solid rgba(255,255,255,.14); border-radius:14px; backdrop-filter:blur(10px);
+    transition:opacity .3s; display:none; }
+  #panel.open{ display:block; }
+  #panel h4{ margin:12px 0 6px; font-size:11px; font-weight:600; color:var(--red); letter-spacing:.14em; text-transform:uppercase; }
+  #panel h4:first-child{ margin-top:0; }
+  .row{ display:grid; grid-template-columns:78px 1fr 46px; align-items:center; gap:8px; margin:3px 0; color:var(--dim); }
+  .row output{ text-align:right; color:var(--ink); font-size:11px; }
+  input[type=range]{ width:100%; accent-color:var(--red); height:26px; }
+  .acts{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .acts button{ padding:7px 11px; min-height:34px; font-size:12px; }
+  #status{ margin-top:8px; color:var(--dim); font-size:11px; }
+
+  #center{ position:fixed; inset:0; z-index:4; background:#000; font-size:11px; text-transform:uppercase; display:grid; place-items:center; text-align:center; padding:24px;
+    pointer-events:none; letter-spacing:.14em; color:var(--dim); white-space:pre-line; }
+  #center.hide{ display:none; }
+  #err{ position:fixed; z-index:9; left:12px; right:12px; top:max(12px,env(safe-area-inset-top)); display:none;
+    padding:12px 14px; background:#5a0206; border:1px solid #ff4a4a; border-radius:12px; color:#fff; white-space:pre-wrap;
+    word-break:break-word; max-height:60vh; overflow:auto; font-size:12px; }
+  #done{ position:fixed; z-index:8; left:50%; bottom:max(18px,env(safe-area-inset-bottom)); transform:translateX(-50%);
+    display:none; gap:8px; flex-wrap:wrap; justify-content:center; padding:12px; width:min(560px,calc(100vw - 24px));
+    background:var(--panel); border:1px solid rgba(255,255,255,.16); border-radius:14px; backdrop-filter:blur(10px); }
+  #done.open{ display:flex; }
+  #done p{ flex:1 1 100%; margin:0 0 4px; text-align:center; color:var(--dim); }
+  #done a.btn{ text-decoration:none; display:inline-flex; align-items:center; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"><canvas id="view"></canvas></div>
+
+<div id="bar">
+  <button id="bPlay" title="Spasi">Jeda</button>
+  <button id="bRec" class="hot" title="R">Download HD 60FPS</button>
+  <button id="bText" class="on" title="T">Teks</button>
+  <button id="bPanel" title="H">Atur mata &amp; lidah</button>
+  <button id="bCam" title="C">Reset kamera</button>
+  <button id="bFull" title="F">16:9 / Full</button>
+</div>
+
+<div id="panel"></div>
+<div id="center">Memuat lil_kid.glb…</div>
+<div id="err"></div>
+<div id="recOverlay">
+  <div id="recPct">0%</div>
+  <div id="recSub">Menyiapkan render video...</div>
+  <div id="recActions">
+    <a id="recSaveLink" class="btn" download="lil_kid_11s.mp4">Simpan MP4</a>
+    <button id="recShareBtn">Simpan ke Galeri / Share</button>
+    <button id="recCloseBtn">Tutup</button>
+  </div>
+</div>
+<div id="done"><p id="doneMsg"></p></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ================== PENGATURAN ================== */
+const CONFIG = {
+  src: './lil_kid.glb',
+  duration: 11,          // detik, tepat 11.0
+  swingDeg: 45,          // 0-2.5 dtk: ke +45°, 2.5-5.5 dtk: ke -45°
+  spinDeg: 405,          // 5.5-11 dtk: dari -45° ditambah 405° = 360° (kembali menghadap depan)
+  flip: 1,               // ganti ke -1 bila arah toleh ke kiri/kanan terbalik
+  rotY: 0,               // putar dasar model (derajat) bila model awalnya tidak menghadap depan
+  hover: 0.07,           // tinggi gerakan melayang
+  fov: 32,
+  bg: '#050505',
+  text: 'EDIT BY BERLIN',
+  metalThreshold: 0.5,   // material dengan metalness >= ini dianggap logam
+  storeKey: 'lilkid_fit_v1'
+};
+const D = CONFIG.duration;
+const DEG = Math.PI/180;
+const $ = id => document.getElementById(id);
+const lerp = (a, b, u) => a + (b - a)*u;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const easeInOutSine = x => -(Math.cos(Math.PI*x) - 1)/2;
+
+/* ================== PELAPOR ERROR ================== */
+function showError(msg){
+  const e = $('err'); e.style.display = 'block';
+  e.textContent = (e.textContent ? e.textContent + '\n\n' : '') + msg;
+  $('center').classList.add('hide');
+}
+addEventListener('error', ev => showError('ERROR: ' + (ev.message || ev.error)));
+addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason && (ev.reason.message || ev.reason))));
+
+/* ================== TIMELINE ROTASI ================== */
+function rotationAt(t){
+  t = ((t % D) + D) % D;
+  const A = CONFIG.swingDeg*DEG;
+  if (t < 2.5) return A*easeInOutSine(t/2.5);
+  if (t < 5.5) return lerp(A, -A, easeInOutSine((t - 2.5)/3));
+  return -A + CONFIG.spinDeg*DEG*easeInOutSine((t - 5.5)/(D - 5.5));
+}
+
+/* ================== RENDERER & SCENE ================== */
+const canvas = $('view');
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, preserveDrawingBuffer:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CONFIG.bg);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
+scene.environmentIntensity = 0.75;
+
+const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 1.5; controls.maxDistance = 30;
+
+// pencahayaan dramatis
+const key = new THREE.SpotLight('#ffffff', 520, 0, 0.55, 0.7, 2);
+key.position.set(0, 7, 8); key.target.position.set(0, 0, 0);
+const rimRed = new THREE.DirectionalLight('#ff1a1a', 3.2); rimRed.position.set(6, 2.5, -5);
+const rimWhite = new THREE.DirectionalLight('#ffffff', 3.4); rimWhite.position.set(-6, 3, -4.5);
+const fill = new THREE.HemisphereLight('#8890a8', '#050505', 0.25);
+scene.add(key, key.target, rimRed, rimWhite, fill);
+
+
+/* ================== POST PROCESSING (BLOOM + GRAIN + JUDUL) ================== */
+/* ============ POST PROCESSING ============ */
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.0, 0.4, 1.0);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grain = new ShaderPass({
+  uniforms: { tDiffuse:{value:null}, uTime:{value:0}, uFade:{value:1}, tTitle:{value:null}, uTitle:{value:0} },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse, tTitle; uniform float uTime,uFade,uTitle; varying vec2 vUv;
+    void main(){
+      vec2 v = vUv - 0.5;
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+
+      float g = fract(sin(dot(gl_FragCoord.xy + fract(uTime*7.31)*917.0, vec2(12.9898,78.233))) * 43758.5453);
+      
+      
+      vec4 ti = texture2D(tTitle, vUv);
+      gl_FragColor = vec4(mix(c * uFade, ti.rgb, ti.a * uTitle), 1.0);
+    }`
+});
+composer.addPass(grain);
+
+// holder (melayang) > pivot (berputar) > model (diskalakan & dipusatkan)
+const holder = new THREE.Group(), pivot = new THREE.Group();
+scene.add(holder); holder.add(pivot);
+
+/* ================== TEKS BAWAH (digambar di shader, jadi ikut terekam) ================== */
+const isPhone = matchMedia('(pointer: coarse)').matches;
+let showText = true, titleTex = null;
+function makeTitleTexture(W, H){
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const size = Math.round(H*0.072), chars = [...CONFIG.text];
+  ctx.font = `600 ${size}px Cinzel, "Times New Roman", serif`;
+  ctx.textBaseline = 'middle';
+  const gap = size*0.34, widths = chars.map(ch => ctx.measureText(ch).width);
+  const total = widths.reduce((p, q) => p + q, 0) + gap*(chars.length - 1);
+  const y = H*0.925;
+  let x = (W - total)/2;
+  const g = ctx.createLinearGradient(0, y - size*0.45, 0, y + size*0.45);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#c9c9d4'); g.addColorStop(1, '#7c7c88');
+  ctx.shadowColor = 'rgba(255,26,26,.85)'; ctx.shadowBlur = size*0.28;
+  ctx.fillStyle = g;
+  chars.forEach((ch, i) => { ctx.fillText(ch, x, y); x += widths[i] + gap; });
+  ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,.35)';
+  const lw = Math.max(0, (W - total)/2 - W*0.025);
+  if (lw > W*0.03){ ctx.fillRect(W*0.012, y, lw - W*0.012, Math.max(1, H*0.002)); ctx.fillRect(W - lw, y, lw - W*0.012, Math.max(1, H*0.002)); }
+  return new THREE.CanvasTexture(c);
+}
+function setTitle(W, H){
+  if (titleTex) titleTex.dispose();
+  titleTex = makeTitleTexture(W, H);
+  grain.uniforms.tTitle.value = titleTex;
+}
+function refreshTitle(){
+  const W = isPhone ? 1280 : 1920;
+  setTitle(W, Math.round(W*(stage.clientHeight || 9)/(stage.clientWidth || 16)));
+}
+if (document.fonts && document.fonts.load) document.fonts.load('600 80px Cinzel').then(refreshTitle).catch(() => {});
+
+/* ================== UKURAN LAYAR ================== */
+let fitDist = 8, renderingVideo = false;
+function computeDist(){
+  const v = camera.fov*DEG/2, h = Math.atan(Math.tan(v)*camera.aspect);
+  return (2*1.12)/Math.sin(Math.min(v, h));   // bola pembatas model berjari-jari 2
+}
+function applyAspect(a){
+  camera.aspect = a; camera.updateProjectionMatrix();
+  const nd = computeDist(), off = camera.position.clone().sub(controls.target);
+  if (off.lengthSq() > 1e-6) off.multiplyScalar(nd/Math.max(fitDist, 1e-3));
+  camera.position.copy(controls.target).add(off); fitDist = nd;
+}
+function resize(){
+  if (renderingVideo) return;
+  const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight, pr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr); composer.setSize(w, h);
+  applyAspect(w/h);
+  refreshTitle();
+}
+function resetCamera(){
+  fitDist = computeDist();
+  controls.target.set(0, 0, 0);
+  camera.position.set(0, fitDist*0.06, fitDist);
+  controls.update();
+}
+resetCamera(); resize();
+addEventListener('resize', resize);
+
+/* ================== MATA & LIDAH ================== */
+function glowTexture(){
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,70,50,.85)');
+  r.addColorStop(0.5, 'rgba(255,20,10,.22)'); r.addColorStop(1, 'rgba(255,0,0,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const glowTex = glowTexture();
+const eyeGeo = new THREE.SphereGeometry(1, 24, 16);
+function makeEye(){
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color:'#300000', emissive:'#ff0000', emissiveIntensity:3, roughness:0.25, metalness:0 });
+  const m = new THREE.Mesh(eyeGeo, mat); m.renderOrder = 20;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color:'#ff2a1a', transparent:true,
+    blending:THREE.AdditiveBlending, depthWrite:false, opacity:0.6 }));
+  glow.renderOrder = 21;
+  g.add(m, glow);
+  return { g, m, mat, glow };
+}
+const eyes = [makeEye(), makeEye()];
+
+// lidah bercabang: sumbu panjang = +Z lokal
+const tongueMat = new THREE.MeshStandardMaterial({ color:'#7a0610', emissive:'#2a0004', roughness:0.45, metalness:0 });
+const tongueRoot = new THREE.Group(), tongueInner = new THREE.Group();
+tongueRoot.add(tongueInner);
+const stemGeo = new THREE.CylinderGeometry(0.009, 0.012, 0.22, 8); stemGeo.rotateX(Math.PI/2); stemGeo.translate(0, 0, 0.11);
+tongueInner.add(new THREE.Mesh(stemGeo, tongueMat));
+const prongs = [-1, 1].map(side => {
+  const p = new THREE.Group(); p.position.z = 0.22;
+  const geo = new THREE.CylinderGeometry(0.002, 0.008, 0.11, 6); geo.rotateX(Math.PI/2); geo.translate(0, 0, 0.055);
+  p.add(new THREE.Mesh(geo, tongueMat)); p.userData.side = side;
+  tongueInner.add(p);
+  return p;
+});
+tongueRoot.rotation.order = 'YXZ';
+tongueRoot.visible = false;
+pivot.add(eyes[0].g, eyes[1].g, tongueRoot);
+
+/* ================== PARAMETER PAS (panel) ================== */
+const fit = {
+  eyeLx:0, eyeLy:0, eyeLz:0, eyeRx:0, eyeRy:0, eyeRz:0, eyeSize:0.045,
+  tx:0, ty:0, tz:0, tYaw:-90, tPitch:17, tScale:1, breath:1
+};
+let fitDefaults = { ...fit };
+let status = 'belum dimuat';
+function applyFit(){
+  eyes[0].g.position.set(fit.eyeLx, fit.eyeLy, fit.eyeLz);
+  eyes[1].g.position.set(fit.eyeRx, fit.eyeRy, fit.eyeRz);
+  tongueRoot.position.set(fit.tx, fit.ty, fit.tz);
+  tongueRoot.scale.setScalar(fit.tScale);
+  tongueRoot.userData.yaw = fit.tYaw*DEG; tongueRoot.userData.pitch = fit.tPitch*DEG;
+  breath.uAmp.value = 0.010*fit.breath;
+}
+function saveFit(){ try{ localStorage.setItem(CONFIG.storeKey, JSON.stringify(fit)); }catch(e){} }
+function loadSaved(){
+  try{
+    const s = JSON.parse(localStorage.getItem(CONFIG.storeKey) || 'null');
+    if (s && typeof s === 'object'){ Object.keys(fit).forEach(k => { if (typeof s[k] === 'number') fit[k] = s[k]; }); return true; }
+  }catch(e){}
+  return false;
+}
+
+/* ================== NAPAS (vertex shader ringan) ================== */
+const breath = { uTime:{ value:0 }, uAmp:{ value:0.01 }, uScale:{ value:1 } };
+function patchBreath(m){
+  m.onBeforeCompile = shader => {
+    shader.uniforms.uBTime = breath.uTime; shader.uniforms.uBAmp = breath.uAmp; shader.uniforms.uBScale = breath.uScale;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uBTime;\nuniform float uBAmp;\nuniform float uBScale;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 bwp = position*uBScale;
+        float bw = 0.5 + 0.5*sin(uBTime*1.55 + bwp.x*1.9 + bwp.y*1.3 + bwp.z*1.1);
+        bw *= 0.6 + 0.4*sin(uBTime*0.55 + bwp.x*0.7);
+        transformed += normalize(normal) * (bw*uBAmp/uBScale);`);
+  };
+  m.customProgramCacheKey = () => 'lk-breath';
+  m.needsUpdate = true;
+}
+
+/* ================== MATERIAL CHROME ================== */
+function tuneMaterials(root){
+  const seen = new Set();
+  let firstMesh = null, tuned = 0;
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    firstMesh = firstMesh || o;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+      if (!m || seen.has(m)) return; seen.add(m);
+      if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
+        if (m.metalness >= CONFIG.metalThreshold){
+          // tekstur bawaan tetap dipakai: faktor hanya diubah bila tidak ada peta yang mengaturnya
+          if (!m.metalnessMap) m.metalness = Math.max(m.metalness, 0.9);
+          if (!m.roughnessMap) m.roughness = Math.min(m.roughness, 0.15);
+          tuned++;
+        }
+        m.envMap = envTex; m.envMapIntensity = 1.25;
+        m.needsUpdate = true;
+        patchBreath(m);
+      }
+    });
+  });
+  return { firstMesh, tuned };
+}
+
+/* ================== DETEKSI TITIK MERAH (mata) ================== */
+function detectRedPoints(root){
+  const out = [], v = new THREE.Vector3(), S = 1024;
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry, pos = g.attributes.position; if (!pos) return;
+    const uv = g.attributes.uv, col = g.attributes.color;
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    let data = null;
+    const img = mat && mat.map && mat.map.image;
+    if (img && uv){
+      try{
+        const c = document.createElement('canvas'); c.width = c.height = S;
+        const x = c.getContext('2d', { willReadFrequently:true }); x.drawImage(img, 0, 0, S, S);
+        data = x.getImageData(0, 0, S, S).data;
+      }catch(e){ data = null; }
+    }
+    const matRed = mat && !mat.map && mat.color && mat.color.r > 0.6 && mat.color.g < 0.12 && mat.color.b < 0.12;
+    const stride = Math.max(1, Math.floor(pos.count/250000));
+    for (let i = 0; i < pos.count; i += stride){
+      let red = false;
+      if (data){
+        let u = uv.getX(i), w = uv.getY(i); u -= Math.floor(u); w -= Math.floor(w);
+        const k = ((Math.min(S - 1, (w*S) | 0))*S + Math.min(S - 1, (u*S) | 0))*4;
+        red = data[k] > 190 && data[k + 1] < 80 && data[k + 2] < 80;
+      } else if (col){
+        red = col.getX(i) > 0.5 && col.getY(i) < 0.1 && col.getZ(i) < 0.1;
+      } else red = matRed;
+      if (red){ v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); out.push(v.x, v.y, v.z); }
+    }
+  });
+  return out;
+}
+function clusterEyes(p){
+  const n = p.length/3; if (n < 12) return null;
+  const d2 = (i, c) => { const dx = p[i*3] - c[0], dy = p[i*3 + 1] - c[1], dz = p[i*3 + 2] - c[2]; return dx*dx + dy*dy + dz*dz; };
+  let a = 0, best = -1;
+  for (let i = 0; i < n; i++){ const d = d2(i, [p[0], p[1], p[2]]); if (d > best){ best = d; a = i; } }
+  const ca = [p[a*3], p[a*3 + 1], p[a*3 + 2]]; let b = 0; best = -1;
+  for (let i = 0; i < n; i++){ const d = d2(i, ca); if (d > best){ best = d; b = i; } }
+  let cb = [p[b*3], p[b*3 + 1], p[b*3 + 2]];
+  const asg = new Uint8Array(n);
+  for (let it = 0; it < 6; it++){
+    const sa = [0, 0, 0], sb = [0, 0, 0]; let na = 0, nb = 0;
+    for (let i = 0; i < n; i++){
+      const toB = d2(i, cb) < d2(i, ca); asg[i] = toB ? 1 : 0;
+      const s = toB ? sb : sa; s[0] += p[i*3]; s[1] += p[i*3 + 1]; s[2] += p[i*3 + 2]; toB ? nb++ : na++;
+    }
+    if (na) for (let k = 0; k < 3; k++) ca[k] = sa[k]/na;
+    if (nb) for (let k = 0; k < 3; k++) cb[k] = sb[k]/nb;
+  }
+  let na = 0, nb = 0, ra = 0, rb = 0;
+  for (let i = 0; i < n; i++){ if (asg[i]){ nb++; rb += d2(i, cb); } else { na++; ra += d2(i, ca); } }
+  const sep = Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]);
+  if (sep > 0.12 && Math.min(na, nb) >= 0.25*Math.max(na, nb)){
+    return { two:true, a:ca, b:cb, ra:Math.sqrt(ra/Math.max(1, na)), rb:Math.sqrt(rb/Math.max(1, nb)), n };
+  }
+  const c = [0, 0, 0]; for (let i = 0; i < n; i++){ c[0] += p[i*3]; c[1] += p[i*3 + 1]; c[2] += p[i*3 + 2]; }
+  c.forEach((_, k) => c[k] /= n);
+  let r = 0; for (let i = 0; i < n; i++) r += d2(i, c);
+  return { two:false, a:c, ra:Math.sqrt(r/n), n };
+}
+
+/* ================== MEMUAT MODEL ================== */
+let modelReady = false;
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+const loader = new GLTFLoader();
+loader.setDRACOLoader(draco);
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+loader.load(CONFIG.src + '?v=1', gltf => {
+  try{
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+    const sph = box.getBoundingSphere(new THREE.Sphere());
+    if (!isFinite(sph.radius) || sph.radius <= 0) throw new Error('Ukuran model tidak terbaca (kosong atau rusak).');
+    const s = 2/sph.radius;
+    model.scale.setScalar(s);
+    model.position.copy(center).multiplyScalar(-s);
+    pivot.add(model);
+    holder.updateMatrixWorld(true);
+
+    const { firstMesh, tuned } = tuneMaterials(model);
+    if (firstMesh){ const ws = new THREE.Vector3(); firstMesh.getWorldScale(ws); breath.uScale.value = ws.x || 1; }
+
+    // nilai awal mata & lidah: dari titik merah di tekstur bila ada, kalau tidak, perkiraan dari foto
+    const W = size.x*s, H = size.y*s, Dp = size.z*s, u = W/1780;
+    let A, B, r = 0.045, how;
+    const red = (() => { try{ return clusterEyes(detectRedPoints(model)); }catch(e){ return null; } })();
+    if (red){
+      A = red.a;
+      B = red.two ? red.b : [A[0] + 0.16, A[1], A[2] - 0.12];
+      r = clamp(red.ra*1.3, 0.03, 0.07);
+      how = `mata: otomatis dari ${red.n} titik merah di model (${red.two ? '2 mata' : '1 mata terlihat, yang kedua perkiraan'})`;
+    } else {
+      A = [(0.194 - 0.5)*W, (0.5 - 0.18)*H, 0.35*Dp/2];
+      B = [A[0] + 0.16, A[1], A[2] - 0.12];
+      how = 'mata: perkiraan dari foto (tidak ada titik merah terdeteksi), silakan geser manual';
+    }
+    Object.assign(fit, { eyeLx:A[0], eyeLy:A[1], eyeLz:A[2], eyeRx:B[0], eyeRy:B[1], eyeRz:B[2], eyeSize:r,
+      tx:A[0] - 150*u, ty:A[1] - 75*u, tz:A[2] + 0.05, tYaw:-90, tPitch:17, tScale:1, breath:1 });
+    fitDefaults = { ...fit };
+    const restored = loadSaved();
+    status = restored ? 'memakai posisi tersimpan dari pengaturanmu (tekan Reset untuk kembali ke otomatis)' : how;
+    status += `\nmaterial logam disetel: ${tuned}`;
+    applyFit(); buildPanel();
+    modelReady = true;
+    $('center').classList.add('hide');
+  }catch(err){ showError('Gagal menyiapkan model: ' + (err.stack || err.message)); }
+}, ev => {
+  const c = $('center');
+  c.textContent = ev.total ? `Memuat lil_kid.glb… ${Math.round(ev.loaded/ev.total*100)}%`
+                           : `Memuat lil_kid.glb… ${(ev.loaded/1048576).toFixed(1)} MB`;
+}, err => {
+  showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err) +
+    '\n\nPastikan lil_kid.glb ada di folder yang sama dengan file HTML ini dan dibuka lewat alamat web (GitHub Pages atau server lokal), bukan file:// langsung.');
+});
+
+/* ================== PANEL KONTROL ================== */
+const ROWS = [
+  ['Mata kiri', [['X','eyeLx',-4,4,0.005], ['Y','eyeLy',-4,4,0.005], ['Z','eyeLz',-4,4,0.005]]],
+  ['Mata kanan', [['X','eyeRx',-4,4,0.005], ['Y','eyeRy',-4,4,0.005], ['Z','eyeRz',-4,4,0.005]]],
+  ['Ukuran mata', [['Ukuran','eyeSize',0.01,0.15,0.001]]],
+  ['Lidah', [['X','tx',-4,4,0.005], ['Y','ty',-4,4,0.005], ['Z','tz',-4,4,0.005],
+             ['Arah (yaw)','tYaw',-180,180,1], ['Turun (pitch)','tPitch',-90,90,1], ['Ukuran','tScale',0.3,4,0.05]]],
+  ['Napas', [['Kekuatan','breath',0,4,0.05]]]
+];
+const sliders = {};
+function buildPanel(){
+  const p = $('panel'); p.innerHTML = '';
+  ROWS.forEach(([title, rows]) => {
+    const h = document.createElement('h4'); h.textContent = title; p.appendChild(h);
+    rows.forEach(([label, key, min, max, step]) => {
+      const row = document.createElement('label'); row.className = 'row';
+      const name = document.createElement('span'); name.textContent = label;
+      const inp = document.createElement('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = fit[key];
+      const out = document.createElement('output');
+      const show = () => { out.textContent = Number(fit[key]).toFixed(step < 0.01 ? 3 : step < 1 ? 2 : 0); };
+      inp.addEventListener('input', () => { fit[key] = parseFloat(inp.value); show(); applyFit(); saveFit(); });
+      show(); row.append(name, inp, out); p.appendChild(row);
+      sliders[key] = { inp, show };
+    });
+  });
+  const h = document.createElement('h4'); h.textContent = 'Waktu'; p.appendChild(h);
+  const row = document.createElement('label'); row.className = 'row';
+  const name = document.createElement('span'); name.textContent = 'Detik';
+  const sc = document.createElement('input'); sc.type = 'range'; sc.min = 0; sc.max = D; sc.step = 0.01; sc.value = 0; sc.id = 'scrub';
+  const out = document.createElement('output'); out.id = 'scrubOut'; out.textContent = '0.0';
+  sc.addEventListener('input', () => { setPlaying(false); tl = parseFloat(sc.value); });
+  row.append(name, sc, out); p.appendChild(row);
+
+  const acts = document.createElement('div'); acts.className = 'acts';
+  const mk = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.addEventListener('click', fn); acts.appendChild(b); };
+  mk('Salin nilai', () => {
+    const txt = JSON.stringify(fit, (k, v) => typeof v === 'number' ? Math.round(v*1000)/1000 : v);
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => flash('Nilai disalin'), () => prompt('Salin nilai ini:', txt));
+  });
+  mk('Reset', () => {
+    try{ localStorage.removeItem(CONFIG.storeKey); }catch(e){}
+    Object.assign(fit, fitDefaults); applyFit();
+    Object.entries(sliders).forEach(([k, sl]) => { sl.inp.value = fit[k]; sl.show(); });
+    flash('Kembali ke nilai awal');
+  });
+  p.appendChild(acts);
+  const st = document.createElement('div'); st.id = 'status'; st.textContent = status; p.appendChild(st);
+  if (innerWidth > 800) p.classList.add('open'), $('bPanel').classList.add('on');
+}
+function flash(msg){
+  const s = $('status'); if (!s) return; const old = s.textContent; s.textContent = msg; setTimeout(() => { s.textContent = old; }, 1400);
+}
+
+/* ================== TOMBOL & KEYBOARD ================== */
+let playing = true, tl = 0, last = performance.now();
+function setPlaying(v){ playing = v; $('bPlay').textContent = v ? 'Jeda' : 'Putar'; $('bPlay').classList.toggle('on', !v); }
+function setText(v){ showText = v; $('bText').classList.toggle('on', v); }
+function togglePanel(){ const o = $('panel').classList.toggle('open'); $('bPanel').classList.toggle('on', o); }
+$('bPlay').onclick = () => setPlaying(!playing);
+$('bText').onclick = () => setText(!showText);
+$('bPanel').onclick = togglePanel;
+$('bCam').onclick = resetCamera;
+function toggleFull(){ document.body.classList.toggle('full'); resize(); }
+$('bFull').onclick = toggleFull;
+let idleT;
+function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT);
+  idleT = setTimeout(() => { if (!$('panel').classList.contains('open')) document.body.classList.add('idle'); }, 3500); }
+['pointermove','pointerdown','touchstart','keydown'].forEach(ev => addEventListener(ev, wake, { passive:true }));
+wake();
+$('bRec').onclick = () => startRecord();
+addEventListener('keydown', e => {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.key !== 'h' && e.key !== 'H') return;
+  const k = e.key.toLowerCase();
+  if (k === 'h') togglePanel();
+  else if (k === ' ') { e.preventDefault(); setPlaying(!playing); }
+  else if (k === 't') setText(!showText);
+  else if (k === 'r') startRecord();
+  else if (k === 'c') resetCamera();
+  else if (k === 'f') toggleFull();
+});
+
+/* ================== EXPORT VIDEO HD 60FPS (WEBCODECS + FALLBACK REALTIME) ================== */
+let lastExportUrl = null, lastExportFile = null, exporting = false;
+function closeRecOverlay(){
+  $('recOverlay').classList.remove('active'); $('recActions').style.display = 'none'; exporting = false;
+}
+$('recCloseBtn').onclick = closeRecOverlay;
+$('recShareBtn').onclick = async () => {
+  if (!lastExportFile || !navigator.canShare || !navigator.canShare({ files:[lastExportFile] })){ $('recSaveLink').click(); return; }
+  try{ await navigator.share({ files:[lastExportFile], title:'LIL KID 11s' }); }catch(e){}
+};
+function setRenderResolution(w, h, pr = 1){
+  renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr); composer.setSize(w, h);
+  applyAspect(w/h);
+}
+function exportFrame(tlv, clk){
+  tl = tlv; update(tlv, clk); controls.update();
+  grain.uniforms.uTime.value = clk; grain.uniforms.uTitle.value = showText ? 1 : 0;
+  composer.render();
+}
+function startRecord(){
+  if (exporting) return;
+  if (!modelReady) return showError('Model belum selesai dimuat.');
+  exportVideo60FPS();
+}
+async function exportVideo60FPS(){
+  try{ await runExport(); }
+  catch(err){
+    console.warn(err);
+    $('recSub').textContent = 'Gagal membuat video: ' + ((err && err.message) || err);
+    $('recShareBtn').style.display = 'none'; $('recSaveLink').style.display = 'none';
+    $('recActions').style.display = 'flex';
+  }finally{
+    if (renderingVideo){ renderingVideo = false; resize(); }
+  }
+}
+async function runExport(){
+  if (lastExportUrl){ URL.revokeObjectURL(lastExportUrl); lastExportUrl = null; lastExportFile = null; }
+  exporting = true;
+  const recPct = $('recPct'), recSub = $('recSub'), recActions = $('recActions');
+  recActions.style.display = 'none'; $('recShareBtn').style.display = ''; $('recSaveLink').style.display = '';
+  recPct.textContent = '0%'; recSub.textContent = 'Menyiapkan render video...';
+  $('recOverlay').classList.add('active');
+  setPlaying(true); playing = false;
+
+  const W = isPhone ? 1280 : 1920, H = isPhone ? 720 : 1080, fps = 60;
+  const bitrate = isPhone ? 10000000 : 18000000;
+  const totalFrames = Math.round(D*fps), dt = 1/fps;
+
+  renderingVideo = true;
+  setRenderResolution(W, H, 1);
+  setTitle(W, H);
+  let failReason = typeof VideoEncoder === 'undefined' ? 'WebCodecs tidak ada' : '';
+  let label = `${H}p 60 FPS`, blob = null, ext = 'mp4', mimeType = 'video/mp4';
+
+  if (typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined'){
+    try{
+      const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs');
+      const target = new ArrayBufferTarget();
+      const muxer = new Muxer({ target, video:{ codec:'avc', width:W, height:H }, fastStart:'in-memory', firstTimestampBehavior:'offset' });
+      const encoder = new VideoEncoder({ output:(chunk, meta) => muxer.addVideoChunk(chunk, meta), error:e => console.error('Encoder error:', e) });
+      const codecs = isPhone ? ['avc1.640028','avc1.4d0028','avc1.42002a','avc1.64002a'] : ['avc1.64002a','avc1.4d002a','avc1.42002a','avc1.640032'];
+      let chosen = null;
+      for (const c of codecs){
+        const sup = await VideoEncoder.isConfigSupported({ codec:c, width:W, height:H, bitrate, framerate:fps });
+        if (sup.supported){ chosen = c; break; }
+      }
+      if (!chosen){ encoder.close(); throw new Error('H.264 60 FPS tidak didukung'); }
+      encoder.configure({ codec:chosen, width:W, height:H, bitrate, framerate:fps });
+      recSub.textContent = 'Merender video 60 FPS, jangan kunci layar atau pindah aplikasi...';
+      blinkStart = -1; blinkAt = 1.2;
+      for (let f = 0; f < totalFrames; f++){
+        const t = f*dt;
+        exportFrame(t, t);
+        if (encoder.state !== 'configured') throw new Error('encoder berhenti');
+        const frame = new VideoFrame(renderer.domElement, { timestamp:Math.round(f*(1000000/fps)), duration:Math.round(1000000/fps) });
+        encoder.encode(frame, { keyFrame: f % 60 === 0 });
+        frame.close();
+        while (encoder.encodeQueueSize > (isPhone ? 2 : 6) && encoder.state === 'configured') await new Promise(r => setTimeout(r, 4));
+        if (f % 3 === 0 || f === totalFrames - 1){
+          recPct.textContent = `${Math.round(((f + 1)/totalFrames)*100)}%`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      await encoder.flush(); encoder.close(); muxer.finalize();
+      blob = new Blob([target.buffer], { type:'video/mp4' });
+    }catch(err){
+      console.warn('WebCodecs fallback ke MediaRecorder:', err);
+      blob = null; failReason = (err && err.message) || String(err);
+    }
+  }
+
+  if (!blob && typeof MediaRecorder !== 'undefined'){
+    const cands = ['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm'];
+    mimeType = cands.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+    setRenderResolution(1280, 720, 1); setTitle(1280, 720);
+    label = '720p real-time';
+    const stream = renderer.domElement.captureStream(60);
+    const recorder = new MediaRecorder(stream, { mimeType:mimeType || undefined, videoBitsPerSecond:10000000 });
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    const stopped = new Promise(res => { recorder.onstop = () => { blob = new Blob(chunks, { type:recorder.mimeType || mimeType || 'video/mp4' }); res(); }; });
+    recSub.textContent = `Merekam real-time 720p (${D} detik)...`;
+    blinkStart = -1; blinkAt = 1.2;
+    exportFrame(0, 0);
+    recorder.start(200);
+    await new Promise(resolve => {
+      const t0 = performance.now();
+      function step(now){
+        const el = Math.min(D - 0.001, (now - t0)/1000);
+        exportFrame(el, el);
+        recPct.textContent = `${Math.min(100, Math.round(((now - t0)/1000/D)*100))}%`;
+        if ((now - t0)/1000 < D) requestAnimationFrame(step);
+        else setTimeout(() => { recorder.stop(); resolve(); }, 150);
+      }
+      requestAnimationFrame(step);
+    });
+    await stopped;
+  }
+
+  renderingVideo = false; resize();
+  playing = true; setPlaying(true); tl = 0; last = performance.now();
+
+  if (!blob || blob.size < 1000){
+    recSub.textContent = 'Gagal membuat video' + (failReason ? ' (' + failReason + ')' : '') + '. Muat ulang halaman lalu coba lagi.';
+    $('recShareBtn').style.display = 'none'; $('recSaveLink').style.display = 'none';
+    recActions.style.display = 'flex';
+    return;
+  }
+  const fileName = `lil_kid_11s.${ext}`;
+  lastExportUrl = URL.createObjectURL(blob);
+  try{ lastExportFile = new File([blob], fileName, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }); }catch(e){}
+  const link = $('recSaveLink');
+  link.href = lastExportUrl; link.download = fileName;
+  link.textContent = `Simpan ${ext.toUpperCase()} (${(blob.size/1048576).toFixed(1)} MB)`;
+  $('recShareBtn').style.display = (lastExportFile && navigator.canShare && navigator.canShare({ files:[lastExportFile] })) ? 'inline-block' : 'none';
+  if (!isPhone){ try{ link.click(); }catch(e){} }
+  recPct.textContent = '100%';
+  recSub.textContent = `Video selesai (${label}${label.includes('real') && failReason ? '; alasan: ' + failReason : ''}). Ketuk tombol di bawah untuk menyimpan:`;
+  recActions.style.display = 'flex';
+}
+
+/* ================== LOOP ANIMASI ================== */
+const tmpEuler = new THREE.Euler();
+let blinkAt = 1.5, blinkStart = -1;
+function updateEyes(now){
+  let k = 0;
+  if (blinkStart < 0 && now >= blinkAt) blinkStart = now;
+  if (blinkStart >= 0){
+    const p = (now - blinkStart)/0.18;
+    if (p >= 1){ blinkStart = -1; blinkAt = now + (Math.random() < 0.3 ? 0.12 : 1.4 + Math.random()*2.6); }
+    else k = Math.sin(p*Math.PI);
+  }
+  const flick = 0.85 + 0.15*Math.sin(now*9) + 0.07*Math.sin(now*23);
+  const pulse = 0.5 + 0.5*Math.sin(now*2.2), r = fit.eyeSize;
+  eyes.forEach(e => {
+    e.mat.emissiveIntensity = (2.4 + 1.8*pulse)*flick*(1 - 0.92*k);
+    e.m.scale.set(r*(1 + 0.12*k), r*(1 - 0.9*k), r);
+    const gs = r*7*(0.8 + 0.3*pulse)*(1 - 0.6*k);
+    e.glow.scale.set(gs, gs, 1);
+    e.glow.material.opacity = 0.6*flick*(1 - 0.85*k);
+  });
+}
+function updateTongue(now){
+  const p = now % 3.4, dur = 0.9;
+  let ext = 0;
+  if (p < dur){
+    const u = p/dur;
+    ext = clamp(u/0.16, 0, 1)*(1 - clamp((u - 0.72)/0.28, 0, 1));
+    ext = ext*ext*(3 - 2*ext);
+  }
+  tongueRoot.visible = ext > 0.01;
+  if (!tongueRoot.visible) return;
+  tongueInner.scale.set(1, 1, Math.max(0.01, ext));
+  const wob = Math.sin(now*60)*ext;
+  tongueRoot.rotation.set(tongueRoot.userData.pitch + 0.05*Math.sin(now*47 + 1)*ext, tongueRoot.userData.yaw + 0.10*wob, 0);
+  prongs.forEach(pr => { pr.rotation.y = pr.userData.side*(0.32 + 0.22*Math.sin(now*70)); });
+}
+
+function update(tlv, clock){
+  const rot = CONFIG.flip*rotationAt(tlv);
+  pivot.rotation.y = rot + CONFIG.rotY*DEG;
+  holder.position.y = Math.sin(2*Math.PI*tlv/5.5)*CONFIG.hover;   // 2 siklus tepat per 11 dtk = mulus saat loop
+  breath.uTime.value = clock;
+  if (modelReady){ updateEyes(clock); updateTongue(clock); }
+}
+
+renderer.setAnimationLoop(() => {
+  try{
+    if (renderingVideo) return;          // saat ekspor, frame dirender oleh fungsi ekspor
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last)/1000); last = now;
+    const clock = now/1000;
+    if (playing) tl = (tl + dt) % D;
+    update(tl, clock);
+    controls.update();
+    grain.uniforms.uTime.value = clock; grain.uniforms.uTitle.value = showText ? 1 : 0;
+    composer.render();
+    const sc = $('scrub');
+    if (sc && !sc.matches(':active')){ sc.value = tl; $('scrubOut').textContent = tl.toFixed(1); }
+  }catch(err){ showError('Loop error: ' + (err.stack || err.message)); renderer.setAnimationLoop(null); }
+});
+</script>
+</body>
+</html>
