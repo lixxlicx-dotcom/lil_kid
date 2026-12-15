@@ -23,7 +23,7 @@
     border-radius:12px; padding:10px 16px; min-height:42px; letter-spacing:.05em; cursor:pointer; backdrop-filter:blur(10px);
     transition:all .2s ease; }
   button:hover{ border-color:rgba(255,255,255,.45); transform:translateY(-1px); }
-  button.hot{ background:linear-gradient(135deg, #2a2a32, #121216); border-color:rgba(255,255,255,.35); box-shadow:0 4px 20px rgba(0,0,0,.6); font-weight:600; }
+  button.hot{ background:linear-gradient(135deg, #8a0b12, #4d0509); border-color:#ff3b3b; box-shadow:0 4px 20px rgba(255,26,26,.28); font-weight:600; }
 
   #recOverlay{ position:fixed; inset:0; z-index:35; background:rgba(0,0,0,.88); backdrop-filter:blur(12px);
     display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px; }
@@ -31,7 +31,7 @@
   #recPct{ font:200 46px/1 ui-monospace,monospace; color:#fff; }
   #recSub{ font-size:11px; letter-spacing:.2em; text-transform:uppercase; opacity:.82; max-width:440px; line-height:1.6; }
   #recActions{ display:none; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:8px; }
-  #recActions a.btn{ text-decoration:none; display:inline-flex; align-items:center; background:#2a2a32; border-color:rgba(255,255,255,.4); }
+  #recActions a.btn{ text-decoration:none; display:inline-flex; align-items:center; background:#7a0a10; border-color:#ff3b3b; }
 
   #center{ position:fixed; inset:0; z-index:4; background:#000; font-size:11px; text-transform:uppercase; display:grid; place-items:center; text-align:center; padding:24px;
     pointer-events:none; letter-spacing:.16em; color:var(--dim); white-space:pre-line; }
@@ -89,8 +89,7 @@ const CONFIG = {
   hover: 0.055,          // gerakan melayang lembut
   fov: 30,
   bg: '#000000',
-  text: 'EDIT BY BERLIN',
-  metalThreshold: 0.45
+  text: 'EDIT BY BERLIN'
 };
 
 const D = CONFIG.duration;
@@ -140,14 +139,14 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.92;
+scene.environmentIntensity = 0.85;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -156,32 +155,29 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan Studio Putih & Gunmetal (Tanpa pantulan merah di badan ular/huruf)
-const keyLight = new THREE.SpotLight('#ffffff', 720, 0, 0.55, 0.75, 2);
+// Pencahayaan persis seperti video referensi (Spotlight putih + Rim Light merah & putih)
+const keyLight = new THREE.SpotLight('#ffffff', 620, 0, 0.55, 0.75, 2);
 keyLight.position.set(0, 6.5, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const sweepLight = new THREE.PointLight('#eef4ff', 60, 18);
-sweepLight.position.set(3, 2.5, 4);
+const rimRed = new THREE.DirectionalLight('#ff1a1a', 3.6);
+rimRed.position.set(6, 2.2, -4.5);
 
-const rimRight = new THREE.DirectionalLight('#d8e2f0', 3.6);
-rimRight.position.set(6, 2.2, -4.5);
+const rimWhite = new THREE.DirectionalLight('#ffffff', 3.8);
+rimWhite.position.set(-6, 3.5, -4.2);
 
-const rimLeft = new THREE.DirectionalLight('#ffffff', 4.2);
-rimLeft.position.set(-6, 3.5, -4.2);
-
-const topGlint = new THREE.DirectionalLight('#ffffff', 2.6);
+const topGlint = new THREE.DirectionalLight('#ffffff', 2.0);
 topGlint.position.set(0, 8, 2);
 
-const fill = new THREE.HemisphereLight('#8892a4', '#000000', 0.24);
-scene.add(keyLight, keyLight.target, sweepLight, rimRight, rimLeft, topGlint, fill);
+const fill = new THREE.HemisphereLight('#8890a8', '#050505', 0.25);
+scene.add(keyLight, keyLight.target, rimRed, rimWhite, topGlint, fill);
 
-/* ================== POST PROCESSING (BLOOM HALUS + JUDUL) ================== */
+/* ================== POST PROCESSING ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.55, 0.88);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -203,7 +199,7 @@ const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
-/* ================== OVERLAY TEKS BAWAH (KECIL, PUTIH BERSIH, PRESISI DI TENGAH) ================== */
+/* ================== OVERLAY TEKS BAWAH (KECIL, PUTIH BERSIH, TENGAH) ================== */
 const isPhone = matchMedia('(pointer: coarse)').matches;
 let titleTex = null;
 function makeTitleTexture(W, H){
@@ -270,7 +266,7 @@ function resetCamera(){
 resetCamera(); resize();
 addEventListener('resize', resize);
 
-/* ================== SHADER HIDUP: DARK GUNMETAL CHROME + ULAR FULL HITAM MENGILAP ================== */
+/* ================== SHADER: HURUF SILVER CHROME ASLI + ULAR FULL HITAM MENGILAP ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -285,55 +281,52 @@ function patchLivingSnake(m){
     shader.uniforms.uLPulse = liveUniforms.uPulse;
     shader.uniforms.uLScale = liveUniforms.uScale;
 
-    // 1. Gerakan napas & denyut lembut pada permukaan ular
+    // Gerakan napas & denyut lembut pada permukaan ular + kirim posisi lokal
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uLTime;\nuniform float uLScale;\nvarying vec3 vObjPos;')
+      .replace('#include <common>', '#include <common>\nuniform float uLTime;\nuniform float uLScale;\nvarying vec3 vLocalPos;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vObjPos = position * uLScale;
-        float bw = 0.5 + 0.5 * sin(uLTime * 1.8 + vObjPos.x * 2.2 + vObjPos.y * 1.4 + vObjPos.z * 1.2);
-        bw *= 0.65 + 0.35 * sin(uLTime * 0.7 + vObjPos.x * 0.8);
+        vLocalPos = position * uLScale;
+        float bw = 0.5 + 0.5 * sin(uLTime * 1.8 + vLocalPos.x * 2.2 + vLocalPos.y * 1.4 + vLocalPos.z * 1.2);
+        bw *= 0.65 + 0.35 * sin(uLTime * 0.7 + vLocalPos.x * 0.8);
         transformed += normalize(normal) * (bw * 0.007 / uLScale);`);
 
-    // 2. Warna persis seperti foto kedua: Huruf Dark Gunmetal Chrome, Ular & Lelehan Hitam Pekat Mengilap
+    // Pertahankan warna Silver Chrome asli pada huruf LIL KID, namun buat badan ular (termasuk perut bawahnya) FULL HITAM MENGILAP
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uLBlink;\nuniform float uLPulse;\nvarying vec3 vObjPos;\nfloat isSnakeBodyMask = 0.0;\nfloat isGunmetalMask = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform float uLBlink;\nuniform float uLPulse;\nvarying vec3 vLocalPos;\nfloat isSnakeMask = 0.0;\nfloat isEyeMask = 0.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
 
         // Deteksi mata merah asli ular
-        float isEye = smoothstep(0.45, 0.75, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
+        isEyeMask = smoothstep(0.42, 0.72, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
 
-        // Area tulisan LIL KID (Dark Titanium / Gunmetal Silver Chrome seperti foto kedua)
-        isGunmetalMask = smoothstep(0.30, 0.55, luma) * (1.0 - isEye);
+        // Deteksi area ular:
+        // 1. Bagian punggung ular yang gelap (luma < 0.24)
+        // 2. Bagian perut bawah ular yang putih/abu-abu di bawah huruf (vLocalPos.y < -0.34) & lilitan kanan luar (vLocalPos.x > 1.15)
+        float darkSnake = 1.0 - smoothstep(0.16, 0.27, luma);
+        float bellyUnder = 1.0 - smoothstep(-0.46, -0.30, vLocalPos.y);
+        float rightCoil = smoothstep(1.05, 1.32, vLocalPos.x);
+        float topArch = smoothstep(0.32, 0.48, vLocalPos.y);
 
-        // Area ular & lelehan api hitam
-        isSnakeBodyMask = (1.0 - isGunmetalMask) * (1.0 - isEye);
+        isSnakeMask = clamp(max(darkSnake, max(bellyUnder, max(rightCoil, topArch))), 0.0, 1.0) * (1.0 - isEyeMask);
 
-        // Tone Dark Gunmetal Chrome (perak gelap sedikit hangat & kontras tinggi)
-        vec3 gunmetalChrome = vec3(0.48, 0.47, 0.46) * (0.55 + luma * 0.75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, gunmetalChrome, isGunmetalMask);
-
-        // Ular & lelehan api hitam pekat mengilap (#030305) dengan detail sisik halus
-        vec3 deepObsidian = vec3(0.006, 0.006, 0.008) + diffuseColor.rgb * 0.045;
-        diffuseColor.rgb = mix(diffuseColor.rgb, deepObsidian, isSnakeBodyMask);`)
+        // Warna asli huruf Silver Chrome dibiarkan utuh 100%, sementara badan ular dikunci ke hitam obsidian pekat mengilap
+        vec3 obsidianBlack = vec3(0.004, 0.004, 0.006) + diffuseColor.rgb * 0.025;
+        diffuseColor.rgb = mix(diffuseColor.rgb, obsidianBlack, isSnakeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        // Huruf gunmetal cermin mengilap (0.14), ular licin mengilap (0.18)
-        roughnessFactor = mix(roughnessFactor, 0.14, isGunmetalMask);
-        roughnessFactor = mix(roughnessFactor, 0.18, isSnakeBodyMask);`)
+        // Huruf tetap chrome cermin mengilap (0.14), ular hitam licin mengilap (0.18)
+        roughnessFactor = mix(0.14, 0.18, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        // Huruf logam gunmetal penuh (0.94), ular hitam mengilap (0.18)
-        metalnessFactor = mix(metalnessFactor, 0.94, isGunmetalMask);
-        metalnessFactor = mix(metalnessFactor, 0.18, isSnakeBodyMask);`)
+        // Huruf tetap full logam silver chrome (0.94), ular non-metalik glossy (0.06) agar tidak terlihat abu-abu
+        metalnessFactor = mix(0.94, 0.06, isSnakeMask);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // Hanya mata merah ular yang menyala & berkedip alami
-        float isSnakeEye = smoothstep(0.45, 0.75, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
-        if (isSnakeEye > 0.05) {
+        // Mata merah asli ular menyala & berkedip alami
+        if (isEyeMask > 0.05) {
           float eyeOpen = 1.0 - uLBlink;
-          diffuseColor.rgb *= mix(0.06, 1.0, eyeOpen);
-          totalEmissiveRadiance += vec3(1.0, 0.08, 0.04) * isSnakeEye * (2.0 * uLPulse * eyeOpen);
+          diffuseColor.rgb *= mix(0.05, 1.0, eyeOpen);
+          totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.0 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-gunmetal-obsidian-v6';
+  m.customProgramCacheKey = () => 'lk-silverchrome-black-snake-v8';
   m.needsUpdate = true;
 }
 
@@ -349,7 +342,7 @@ function tuneMaterials(root){
       seen.add(m);
       if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
         m.envMap = envTex;
-        m.envMapIntensity = 1.4;
+        m.envMapIntensity = 1.3;
         m.needsUpdate = true;
         patchLivingSnake(m);
       }
@@ -587,9 +580,6 @@ function update(tlv, clock){
   pivot.rotation.z = m.roll;
 
   holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.5) * CONFIG.hover;
-
-  const sweepAngle = (2 * Math.PI * tlv) / D;
-  sweepLight.position.set(Math.sin(sweepAngle) * 4.5, 2.2 + Math.cos(sweepAngle * 2) * 0.8, 4.2);
 
   if (modelReady) updateLivingEffects(clock);
 }
