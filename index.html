@@ -10,11 +10,21 @@
 <style>
   :root{ --bg:#000000; --ink:#ececf1; --dim:#9a9aa6; --red:#ff1a1a; --panel:rgba(14,14,18,.88); }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body{ margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden;
+  html,body{ margin:0; height:100%; background:#000; color:var(--ink); overflow:hidden;
     font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
   body{ display:flex; align-items:center; justify-content:center; }
 
-  #stage{ position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:#000; touch-action:none; user-select:none; }
+  /* Kunci rasio 3:2 persis seperti ukuran bendera agar tampilan HP & Desktop identik */
+  #stage{
+    position:relative;
+    width:min(100vw, calc(100dvh * 1.5));
+    height:min(100dvh, calc(100vw / 1.5));
+    overflow:hidden;
+    background:#000;
+    touch-action:none;
+    user-select:none;
+    box-shadow:0 0 40px rgba(0,0,0,.95);
+  }
   #stage canvas{ display:block; width:100%!important; height:100%!important; touch-action:none; }
 
   #bar{ position:fixed; z-index:5; right:max(14px,env(safe-area-inset-right)); top:max(14px,env(safe-area-inset-top));
@@ -90,8 +100,8 @@ const CONFIG = {
   audioSrc: './lagu.mp3',
   duration: 26.35,
   flagAspect: 1.5,
-  baseYawDeg: -6,
-  swingDeg: 40,
+  baseYawDeg: -5,
+  swingDeg: 42,
   hover: 0.036,
   fov: 30,
   bg: '#000000',
@@ -144,7 +154,6 @@ function getBassEnergy(clock){
     for (let i = 0; i < 6; i++) sum += freqData[i];
     return Math.min(1.0, (sum / (6 * 255)) * 1.35);
   }
-  // Denyut bass alami saat preview tanpa lagu atau saat render video
   const beat = Math.pow(0.5 + 0.5 * Math.sin(clock * 5.2), 3.0);
   return 0.25 + beat * 0.45;
 }
@@ -180,46 +189,66 @@ bMusic.onclick = async () => {
 
 bgAudio.addEventListener('ended', () => { isPlayingMusic = false; updateMusicBtn(); });
 
-/* ================== TIMELINE 26.35 DETIK MULUS ================== */
+/* ================== TIMELINE 26.35 DETIK + ZOOM KAMERA YANG TERASA JELAS ================== */
 function motionAt(t){
   t = ((t % D) + D) % D;
   const A = CONFIG.swingDeg * DEG;
 
-  if (t < 4.5) {
-    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0, glint: 0.16 };
-  } else if (t < 10.5) {
-    const u = easeInOutCubic((t - 4.5) / 6.0);
+  if (t < 3.8) {
+    // 00:00.0 - 00:03.8: Slow Push-In pembuka dari sedikit jauh ke posisi pas
+    const u = easeInOutCubic(t / 3.8);
+    return {
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      zoom: lerp(1.08, 0.96, u),
+      speed: 0.0,
+      glint: 0.16
+    };
+  } else if (t < 10.2) {
+    // 00:03.8 - 00:10.2: Zoom-In Dekat (0.96 -> 0.72) sambil menoleh ke kiri memperlihatkan kepala ular
+    const u = easeInOutCubic((t - 3.8) / 6.4);
     return {
       yaw: A * u,
-      pitch: -0.02 * u,
+      pitch: -0.025 * u,
       roll: -0.02 * u,
-      zoom: lerp(1.0, 0.88, u),
+      zoom: lerp(0.96, 0.72, u),
       speed: Math.sin(u * Math.PI) * 0.22,
-      glint: 0.16 + Math.sin(u * Math.PI) * 0.12
-    };
-  } else if (t < 17.5) {
-    const u = easeInOutCubic((t - 10.5) / 7.0);
-    return {
-      yaw: lerp(A, -A, u),
-      pitch: lerp(-0.02, 0.02, u),
-      roll: lerp(-0.02, 0.02, u),
-      zoom: lerp(0.88, 0.90, u),
-      speed: Math.sin(u * Math.PI) * 0.25,
       glint: 0.16 + Math.sin(u * Math.PI) * 0.14
     };
+  } else if (t < 17.2) {
+    // 00:10.2 - 00:17.2: Menyapu mulus dari kiri ke kanan (+42° -> -42°) sambil menjaga jarak dekat (0.72 -> 0.76)
+    const u = easeInOutCubic((t - 10.2) / 7.0);
+    return {
+      yaw: lerp(A, -A, u),
+      pitch: lerp(-0.025, 0.025, u),
+      roll: lerp(-0.02, 0.02, u),
+      zoom: lerp(0.72, 0.76, u),
+      speed: Math.sin(u * Math.PI) * 0.25,
+      glint: 0.16 + Math.sin(u * Math.PI) * 0.16
+    };
   } else if (t < 24.0) {
-    const u = easeInOutCubic((t - 17.5) / 6.5);
-    const pullBack = Math.sin(u * Math.PI) * 0.09;
+    // 00:17.2 - 00:24.0: Pull-Back Zoom-Out (0.76 -> 1.14) saat 1x putaran penuh 360° lalu kembali ke 1.08
+    const u = easeInOutCubic((t - 17.2) / 6.8);
+    const pullBack = Math.sin(u * Math.PI) * 0.20;
     return {
       yaw: lerp(-A, 360 * DEG, u),
-      pitch: 0.02 * (1 - u),
+      pitch: 0.025 * (1 - u),
       roll: 0.02 * (1 - u),
-      zoom: lerp(0.90, 1.0, u) + pullBack,
+      zoom: lerp(0.76, 1.08, u) + pullBack,
       speed: Math.sin(u * Math.PI) * 0.78,
       glint: 0.16 + Math.sin(u * Math.PI) * 0.26
     };
   } else {
-    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0, glint: 0.16 };
+    // 00:24.0 - 00:26.35: Diam mantap menghadap depan (seamless loop ke 00:00)
+    return {
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      zoom: 1.08,
+      speed: 0.0,
+      glint: 0.16
+    };
   }
 }
 
@@ -228,36 +257,36 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.02;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.78;
+scene.environmentIntensity = 0.42; // Diredupkan agar huruf tetap Black Obsidian pekat dan tidak silau putih
 
-const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1.5, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = false;
-controls.minDistance = 2.5;
+controls.minDistance = 2.0;
 controls.maxDistance = 24;
 
-// Pencahayaan Studio Tajam (Silver Bevel + Crimson Fire Glow)
-const keyLight = new THREE.SpotLight('#ffffff', 780, 0, 0.52, 0.70, 2);
+// Pencahayaan Studio Terkontrol (Silver Bevel + Crimson Fire Glow tanpa over-exposure)
+const keyLight = new THREE.SpotLight('#ffffff', 420, 0, 0.50, 0.72, 2);
 keyLight.position.set(0, 6.8, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const sweepRim = new THREE.DirectionalLight('#ffffff', 3.6);
+const sweepRim = new THREE.DirectionalLight('#ffffff', 2.4);
 sweepRim.position.set(4.5, 3.2, -3.5);
 
-const rimRed = new THREE.DirectionalLight('#ff1822', 4.8);
+const rimRed = new THREE.DirectionalLight('#ff1822', 4.6);
 rimRed.position.set(5.8, 1.8, -3.8);
 
-const rimSilver = new THREE.DirectionalLight('#eef2ff', 4.6);
+const rimSilver = new THREE.DirectionalLight('#dfe6ff', 3.8);
 rimSilver.position.set(-6.0, 3.8, -4.0);
 
-const fill = new THREE.HemisphereLight('#687084', '#000000', 0.22);
+const fill = new THREE.HemisphereLight('#4c5468', '#000000', 0.14);
 scene.add(keyLight, keyLight.target, sweepRim, rimRed, rimSilver, fill);
 
 /* ================== 3D WAVING BLACKOUT US FLAG (SOFT BLUR HALUS / TIDAK BLUR BANGET) ================== */
@@ -267,7 +296,7 @@ const flagUniforms = {
   uHasTex: { value: 0 }
 };
 
-const flagGeo = new THREE.PlaneGeometry(18, 12, 48, 32);
+const flagGeo = new THREE.PlaneGeometry(18, 12, 48, 32); // Rasio 3:2 persis bendera
 const flagMat = new THREE.ShaderMaterial({
   uniforms: flagUniforms,
   depthWrite: false,
@@ -318,8 +347,8 @@ const flagMat = new THREE.ShaderMaterial({
       float foldShade = 0.82 + 0.24 * vWave;
 
       vec2 c = vUv - 0.5;
-      float vig = 1.0 - smoothstep(0.32, 0.78, length(c * vec2(0.95, 1.05))) * 0.62;
-      float finalLum = gray * 0.64 * foldShade * vig;
+      float vig = 1.0 - smoothstep(0.34, 0.80, length(c * vec2(0.95, 1.05))) * 0.58;
+      float finalLum = gray * 0.60 * foldShade * vig;
 
       gl_FragColor = vec4(vec3(finalLum), 1.0);
     }
@@ -332,7 +361,7 @@ flagMesh.renderOrder = -10;
 scene.add(flagMesh);
 
 const texLoader = new THREE.TextureLoader();
-texLoader.load(CONFIG.bgSrc + '?v=3', tex => {
+texLoader.load(CONFIG.bgSrc + '?v=4', tex => {
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearFilter;
@@ -347,7 +376,7 @@ const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, sample
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.25, 0.45, 0.85);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.22, 0.45, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -376,7 +405,7 @@ const luxuryPass = new ShaderPass({
       vec2 center = uv - 0.5;
       float edgeDist = length(center);
 
-      // 1. Directional Motion Blur saat putaran 360° + Subtle Edge Blur tipis di pinggir layar
+      // 1. Directional Motion Blur saat putaran 360° + Subtle Edge Blur tipis
       vec3 col = vec3(0.0);
       float blurAmt = uSpeed * 0.0052 + smoothstep(0.42, 0.76, edgeDist) * 0.0012;
       if (blurAmt > 0.0003) {
@@ -393,7 +422,7 @@ const luxuryPass = new ShaderPass({
         col = texture2D(tDiffuse, uv).rgb;
       }
 
-      // 2. Subtle Chromatic Aberration hanya di bagian paling pinggir frame (lensa anamorphic)
+      // 2. Subtle Chromatic Aberration di bagian paling pinggir frame
       float caMask = smoothstep(0.36, 0.75, edgeDist) * (0.0012 + uSpeed * 0.0015);
       if (caMask > 0.0001) {
         vec2 dir = normalize(center + 1e-5);
@@ -403,13 +432,13 @@ const luxuryPass = new ShaderPass({
         col.b = mix(col.b, bCh, 0.65);
       }
 
-      // 3. Anamorphic Lens Flare Sweep pada kilau perak & merah saat berputar
+      // 3. Anamorphic Lens Flare Sweep
       vec3 glint = vec3(0.0);
       for (int i = -5; i <= 5; i++) {
         float fi = float(i);
         vec2 sUv = clamp(uv + vec2(fi * 0.0065, 0.0), 0.0, 1.0);
         vec3 sCol = texture2D(tDiffuse, sUv).rgb;
-        float bright = max(0.0, dot(sCol, vec3(0.35, 0.55, 0.10)) - 0.62);
+        float bright = max(0.0, dot(sCol, vec3(0.35, 0.55, 0.10)) - 0.66);
         float w = exp(-abs(fi) * 0.45);
         glint += sCol * bright * w;
       }
@@ -431,7 +460,7 @@ const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
-/* ================== FLOATING ASH & CRIMSON EMBERS (PARTIKEL ABU & BARA HALUS) ================== */
+/* ================== FLOATING ASH & CRIMSON EMBERS ================== */
 const emberCount = 55;
 const emberGeo = new THREE.BufferGeometry();
 const emberPos = new Float32Array(emberCount * 3);
@@ -441,7 +470,7 @@ const emberMeta = [];
 for (let i = 0; i < emberCount; i++) {
   const x = (Math.random() - 0.5) * 6.5;
   const y = (Math.random() - 0.5) * 4.2;
-  const z = -4.2 + Math.random() * 4.8; // Berada di antara bendera (-6.5) dan depan logo
+  const z = -3.8 + Math.random() * 4.4;
   emberPos[i * 3] = x;
   emberPos[i * 3 + 1] = y;
   emberPos[i * 3 + 2] = z;
@@ -487,7 +516,7 @@ const emberMat = new THREE.PointsMaterial({
 const emberPoints = new THREE.Points(emberGeo, emberMat);
 scene.add(emberPoints);
 
-/* ================== ASAP 3D TIPIS DI BELAKANG OBJEK ================== */
+/* ================== EFEK ASAP VOLUMETRIK TERLIHAT JELAS DI SEKITAR LOGO ================== */
 function makeSmokeTexture(){
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
@@ -495,19 +524,19 @@ function makeSmokeTexture(){
   ctx.clearRect(0, 0, 256, 256);
 
   const puffs = [
-    { x: 128, y: 128, r: 108, a: 0.12 },
-    { x: 96,  y: 112, r: 78,  a: 0.10 },
-    { x: 162, y: 136, r: 82,  a: 0.09 },
-    { x: 118, y: 158, r: 70,  a: 0.08 },
-    { x: 145, y: 98,  r: 68,  a: 0.08 },
-    { x: 84,  y: 145, r: 58,  a: 0.06 },
-    { x: 174, y: 110, r: 56,  a: 0.06 }
+    { x: 128, y: 128, r: 112, a: 0.26 },
+    { x: 92,  y: 110, r: 82,  a: 0.22 },
+    { x: 164, y: 136, r: 86,  a: 0.20 },
+    { x: 118, y: 162, r: 74,  a: 0.18 },
+    { x: 146, y: 94,  r: 72,  a: 0.18 },
+    { x: 80,  y: 148, r: 62,  a: 0.15 },
+    { x: 178, y: 108, r: 60,  a: 0.15 }
   ];
   puffs.forEach(p => {
     const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.r);
-    g.addColorStop(0.0, `rgba(215, 220, 230, ${p.a})`);
-    g.addColorStop(0.45, `rgba(165, 172, 185, ${p.a * 0.55})`);
-    g.addColorStop(1.0, 'rgba(120, 125, 135, 0)');
+    g.addColorStop(0.0, `rgba(225, 230, 238, ${p.a})`);
+    g.addColorStop(0.45, `rgba(175, 182, 195, ${p.a * 0.60})`);
+    g.addColorStop(1.0, 'rgba(130, 136, 148, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -519,21 +548,27 @@ function makeSmokeTexture(){
 }
 
 const smokeGroup = new THREE.Group();
+smokeGroup.renderOrder = 2;
 scene.add(smokeGroup);
 const smokeTex = makeSmokeTexture();
 const smokePuffs = [];
 
+// Lapisan asap di belakang logo & kepulan tipis di bagian bawah/samping depan logo
 const smokeSeeds = [
-  { x: -1.52, y:  0.34, z: -0.68, s: 1.65, op: 0.18, sp: 0.32, ph: 0.0 },
-  { x: -0.88, y:  0.50, z: -0.75, s: 1.55, op: 0.16, sp: 0.28, ph: 1.1 },
-  { x: -0.10, y:  0.46, z: -0.72, s: 1.70, op: 0.15, sp: 0.30, ph: 2.3 },
-  { x:  0.70, y:  0.48, z: -0.70, s: 1.60, op: 0.17, sp: 0.29, ph: 3.4 },
-  { x:  1.48, y:  0.30, z: -0.65, s: 1.72, op: 0.18, sp: 0.34, ph: 4.5 },
-  { x:  1.58, y: -0.24, z: -0.58, s: 1.48, op: 0.15, sp: 0.36, ph: 5.2 },
-  { x:  0.94, y: -0.46, z: -0.68, s: 1.62, op: 0.16, sp: 0.27, ph: 0.8 },
-  { x:  0.08, y: -0.50, z: -0.72, s: 1.68, op: 0.15, sp: 0.29, ph: 1.9 },
-  { x: -0.82, y: -0.44, z: -0.66, s: 1.54, op: 0.16, sp: 0.31, ph: 2.9 },
-  { x: -1.54, y: -0.22, z: -0.58, s: 1.46, op: 0.15, sp: 0.35, ph: 3.9 }
+  { x: -1.65, y:  0.42, z: -0.55, s: 2.05, op: 0.34, sp: 0.32, ph: 0.0 },
+  { x: -0.95, y:  0.62, z: -0.60, s: 1.95, op: 0.30, sp: 0.28, ph: 1.1 },
+  { x: -0.10, y:  0.58, z: -0.58, s: 2.10, op: 0.28, sp: 0.30, ph: 2.3 },
+  { x:  0.78, y:  0.60, z: -0.56, s: 2.00, op: 0.32, sp: 0.29, ph: 3.4 },
+  { x:  1.62, y:  0.38, z: -0.52, s: 2.12, op: 0.34, sp: 0.34, ph: 4.5 },
+  { x:  1.72, y: -0.32, z: -0.45, s: 1.88, op: 0.30, sp: 0.36, ph: 5.2 },
+  { x:  1.02, y: -0.56, z: -0.52, s: 2.02, op: 0.32, sp: 0.27, ph: 0.8 },
+  { x:  0.08, y: -0.60, z: -0.56, s: 2.08, op: 0.30, sp: 0.29, ph: 1.9 },
+  { x: -0.88, y: -0.54, z: -0.50, s: 1.94, op: 0.32, sp: 0.31, ph: 2.9 },
+  { x: -1.68, y: -0.30, z: -0.45, s: 1.86, op: 0.30, sp: 0.35, ph: 3.9 },
+  // Kepulan asap tipis di bagian bawah depan huruf (persis seperti di bawah tulisan LIL KID pada gambar)
+  { x: -1.15, y: -0.48, z:  0.42, s: 1.35, op: 0.20, sp: 0.38, ph: 1.6 },
+  { x:  0.05, y: -0.54, z:  0.45, s: 1.45, op: 0.18, sp: 0.33, ph: 2.7 },
+  { x:  1.18, y: -0.46, z:  0.42, s: 1.38, op: 0.20, sp: 0.36, ph: 4.1 }
 ];
 
 smokeSeeds.forEach(cfg => {
@@ -589,14 +624,15 @@ function refreshTitle(){
 }
 if (document.fonts && document.fonts.load) document.fonts.load('600 40px Cinzel').then(refreshTitle).catch(() => {});
 
-/* ================== KAMERA & PROPORSIONAL BENDERA ================== */
-let baseDist = 6.2, renderingVideo = false, userInteracting = false;
+/* ================== KAMERA & PROPORSIONAL BENDERA (RASIO 3:2) ================== */
+let baseDist = 5.4, renderingVideo = false, userInteracting = false;
 controls.addEventListener('start', () => { userInteracting = true; });
 controls.addEventListener('end', () => { userInteracting = false; });
 
 function computeDist(){
   const v = camera.fov * DEG / 2, h = Math.atan(Math.tan(v) * camera.aspect);
-  return (2 * 1.05) / Math.sin(Math.min(v, h));
+  // Proporsi huruf LIL KID besar dan gagah mengisi ~70% lebar bendera persis gambar referensi
+  return (2 * 0.88) / Math.sin(Math.min(v, h));
 }
 function applyAspect(a){
   camera.aspect = a; camera.updateProjectionMatrix();
@@ -605,11 +641,11 @@ function applyAspect(a){
   const distToFlag = baseDist + 6.5;
   const visH = 2 * Math.tan(camera.fov * DEG / 2) * distToFlag;
   const visW = visH * a;
-  flagMesh.scale.set(Math.max(1.0, (visW * 1.12) / 18), Math.max(1.0, (visH * 1.12) / 12), 1);
+  flagMesh.scale.set(Math.max(1.0, (visW * 1.15) / 18), Math.max(1.0, (visH * 1.15) / 12), 1);
 }
 function resize(){
   if (renderingVideo) return;
-  const w = stage.clientWidth || innerWidth, h = stage.clientHeight || innerHeight, pr = Math.min(devicePixelRatio || 1, 2);
+  const w = stage.clientWidth || 1200, h = stage.clientHeight || 800, pr = Math.min(devicePixelRatio || 1, 2);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   composer.setPixelRatio(pr); composer.setSize(w, h);
   applyAspect(w / h);
@@ -624,7 +660,7 @@ function resetCamera(){
 resetCamera(); resize();
 addEventListener('resize', resize);
 
-/* ================== SHADER MATERIAL: BLACK OBSIDIAN + SILVER EDGE + CRIMSON RECESS ================== */
+/* ================== SHADER MATERIAL: BLACK OBSIDIAN PEKAT + SILVER BEVEL + CRIMSON RECESS ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -658,31 +694,34 @@ function patchLivingSnake(m){
         float bottomBelly = 1.0 - smoothstep(-0.55, -0.43, vLocalPos.y);
         isSnakeMask = clamp(max(darkParts, bottomBelly), 0.0, 1.0) * (1.0 - isEyeMask);
 
-        edgeDetail = smoothstep(0.44, 0.82, luma);
-        innerFireMask = smoothstep(0.26, 0.42, luma) * (1.0 - smoothstep(0.42, 0.58, luma)) * (1.0 - isSnakeMask);
+        // Ambang batas garis pinggir diperketat agar badan huruf tetap hitam pekat dan hanya ujung ukiran yang perak
+        edgeDetail = smoothstep(0.56, 0.88, luma);
+        innerFireMask = smoothstep(0.28, 0.44, luma) * (1.0 - smoothstep(0.44, 0.58, luma)) * (1.0 - isSnakeMask);
 
-        vec3 blackObsidian = vec3(0.012, 0.013, 0.016)
-                           + vec3(0.24, 0.25, 0.28) * pow(edgeDetail, 1.4)
-                           + vec3(0.24, 0.02, 0.03) * innerFireMask;
+        // Badan huruf hitam obsidian pekat + kilau tepi perak tipis + celah api merah crimson
+        vec3 blackObsidian = vec3(0.006, 0.007, 0.009)
+                           + vec3(0.16, 0.17, 0.19) * pow(edgeDetail, 1.8)
+                           + vec3(0.22, 0.015, 0.025) * innerFireMask;
 
-        vec3 snakeObsidian = vec3(0.002, 0.002, 0.003) + diffuseColor.rgb * 0.01;
+        vec3 snakeObsidian = vec3(0.002, 0.002, 0.003) + diffuseColor.rgb * 0.008;
 
         vec3 finalMetal = mix(blackObsidian, snakeObsidian, isSnakeMask);
         diffuseColor.rgb = mix(finalMetal, diffuseColor.rgb, isEyeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(0.16, 0.15, isSnakeMask);`)
+        roughnessFactor = mix(0.20, 0.16, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(0.96, 0.15, isSnakeMask);`)
+        metalnessFactor = mix(0.92, 0.15, isSnakeMask);`)
       .replace('#include <envmap_fragment>', `#include <envmap_fragment>
         #ifdef USE_ENVMAP
-          outgoingLight *= mix(0.28 + edgeDetail * 0.65, 0.14, isSnakeMask);
+          // Tekan pantulan lingkungan agar tidak memutih di depan huruf
+          outgoingLight *= mix(0.12 + edgeDetail * 0.42, 0.10, isSnakeMask);
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 nW = normalize(normal);
         vec3 viewDirW = normalize(vViewPosition);
-        float fresnel = pow(1.0 - clamp(abs(dot(nW, viewDirW)), 0.0, 1.0), 3.0);
-        totalEmissiveRadiance += vec3(0.34, 0.36, 0.40) * fresnel * (1.0 - isSnakeMask) * (0.45 + 0.55 * edgeDetail);
-        totalEmissiveRadiance += vec3(0.30, 0.02, 0.03) * innerFireMask * uLPulse;
+        float fresnel = pow(1.0 - clamp(abs(dot(nW, viewDirW)), 0.0, 1.0), 3.6);
+        totalEmissiveRadiance += vec3(0.28, 0.30, 0.34) * fresnel * (1.0 - isSnakeMask) * (0.35 + 0.65 * edgeDetail);
+        totalEmissiveRadiance += vec3(0.32, 0.02, 0.03) * innerFireMask * uLPulse;
 
         if (isEyeMask > 0.05) {
           float eyeOpen = 1.0 - uLBlink;
@@ -690,7 +729,7 @@ function patchLivingSnake(m){
           totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.2 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-ref-exact-fx-v20';
+  m.customProgramCacheKey = () => 'lk-ref-dark-obsidian-v21';
   m.needsUpdate = true;
 }
 
@@ -700,13 +739,14 @@ function tuneMaterials(root){
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
+    o.renderOrder = 1;
     firstMesh = firstMesh || o;
     (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
       if (!m || seen.has(m)) return;
       seen.add(m);
       if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
         m.envMap = envTex;
-        m.envMapIntensity = 1.30;
+        m.envMapIntensity = 0.85;
         m.needsUpdate = true;
         patchLivingSnake(m);
       }
@@ -1013,7 +1053,6 @@ function update(tlv, clock, forceCamera = false){
 
   holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.0) * CONFIG.hover;
 
-  // Update angin bendera 3D
   flagUniforms.uTime.value = clock;
 
   // Update partikel Floating Ash & Crimson Embers
@@ -1030,12 +1069,12 @@ function update(tlv, clock, forceCamera = false){
   const sweepAngle = (2 * Math.PI * tlv) / 13.175;
   sweepRim.position.set(Math.sin(sweepAngle) * 5.2, 2.5 + Math.cos(sweepAngle) * 1.2, -2.5 + Math.cos(sweepAngle) * 2.2);
 
-  // Animasi kepulan asap 3D terpisah di belakang objek
+  // Animasi kepulan asap 3D terlihat jelas di sekitar logo
   for (let i = 0; i < smokePuffs.length; i++) {
     const p = smokePuffs[i];
     const t = clock * p.cfg.sp + p.cfg.ph;
-    p.sprite.position.x = p.cfg.x + Math.sin(t) * 0.12;
-    p.sprite.position.y = p.cfg.y + Math.cos(t * 0.85) * 0.10;
+    p.sprite.position.x = p.cfg.x + Math.sin(t) * 0.14;
+    p.sprite.position.y = p.cfg.y + Math.cos(t * 0.85) * 0.12;
     p.sprite.position.z = p.cfg.z + Math.sin(t * 0.7) * 0.06;
     p.mat.rotation = Math.sin(t * 0.45) * 0.30 + p.cfg.ph;
     const breath = 0.94 + 0.10 * Math.sin(t * 1.0);
@@ -1043,7 +1082,7 @@ function update(tlv, clock, forceCamera = false){
     p.mat.opacity = p.cfg.op * (0.88 + 0.12 * Math.sin(t * 1.2));
   }
 
-  // Kamera tegak mantap + zoom-in halus
+  // Kamera tegak mantap + zoom-in/out dramatis
   if (!userInteracting || forceCamera) {
     const floatX = Math.sin(clock * 1.4) * 0.012;
     const floatY = Math.cos(clock * 1.2) * 0.010;
