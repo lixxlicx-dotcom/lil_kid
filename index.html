@@ -79,14 +79,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-/* ================== PENGATURAN UTAMA ================== */
 const CONFIG = {
   src: './lil_kid.glb',
-  duration: 11.0,        // durasi tepat 11.0 detik
-  baseYawDeg: -8,        // koreksi sudut agar tulisan LIL KID lurus simetris menghadap depan
-  swingDeg: 42,          // sudut toleh samping kiri & kanan
-  spinDeg: 402,          // 360° + 42° kembali presisi ke 0°
-  hover: 0.055,          // gerakan melayang lembut
+  duration: 11.0,
+  baseYawDeg: -8,
+  swingDeg: 42,
+  spinDeg: 402,
+  hover: 0.055,
   fov: 30,
   bg: '#000000',
   text: 'EDIT BY BERLIN'
@@ -106,7 +105,6 @@ function showError(msg){
 addEventListener('error', ev => showError('ERROR: ' + (ev.message || ev.error)));
 addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason && (ev.reason.message || ev.reason))));
 
-/* ================== TIMELINE ROTASI 11 DETIK ================== */
 function motionAt(t){
   t = ((t % D) + D) % D;
   const A = CONFIG.swingDeg * DEG;
@@ -133,7 +131,6 @@ function motionAt(t){
   }
 }
 
-/* ================== RENDERER & SCENE ================== */
 const canvas = $('view');
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -146,7 +143,7 @@ scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.85;
+scene.environmentIntensity = 0.78;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -155,29 +152,25 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan persis seperti video referensi (Spotlight putih + Rim Light merah & putih)
-const keyLight = new THREE.SpotLight('#ffffff', 620, 0, 0.55, 0.75, 2);
+// Pencahayaan bersih seperti video referensi (tanpa lampu merah berlebih)
+const keyLight = new THREE.SpotLight('#ffffff', 580, 0, 0.55, 0.75, 2);
 keyLight.position.set(0, 6.5, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const rimRed = new THREE.DirectionalLight('#ff1a1a', 3.6);
+const rimRed = new THREE.DirectionalLight('#ff1a1a', 2.4);
 rimRed.position.set(6, 2.2, -4.5);
 
-const rimWhite = new THREE.DirectionalLight('#ffffff', 3.8);
+const rimWhite = new THREE.DirectionalLight('#ffffff', 3.4);
 rimWhite.position.set(-6, 3.5, -4.2);
 
-const topGlint = new THREE.DirectionalLight('#ffffff', 2.0);
-topGlint.position.set(0, 8, 2);
+const fill = new THREE.HemisphereLight('#788296', '#000000', 0.2);
+scene.add(keyLight, keyLight.target, rimRed, rimWhite, fill);
 
-const fill = new THREE.HemisphereLight('#8890a8', '#050505', 0.25);
-scene.add(keyLight, keyLight.target, rimRed, rimWhite, topGlint, fill);
-
-/* ================== POST PROCESSING ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.5, 0.88);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.26, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -199,7 +192,6 @@ const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
-/* ================== OVERLAY TEKS BAWAH (KECIL, PUTIH BERSIH, TENGAH) ================== */
 const isPhone = matchMedia('(pointer: coarse)').matches;
 let titleTex = null;
 function makeTitleTexture(W, H){
@@ -237,7 +229,6 @@ function refreshTitle(){
 }
 if (document.fonts && document.fonts.load) document.fonts.load('600 40px Cinzel').then(refreshTitle).catch(() => {});
 
-/* ================== KAMERA LURUS PRESISI ================== */
 let fitDist = 7.2, renderingVideo = false;
 function computeDist(){
   const v = camera.fov * DEG / 2, h = Math.atan(Math.tan(v) * camera.aspect);
@@ -266,7 +257,6 @@ function resetCamera(){
 resetCamera(); resize();
 addEventListener('resize', resize);
 
-/* ================== SHADER: HURUF SILVER CHROME ASLI + ULAR FULL HITAM MENGILAP ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -281,7 +271,6 @@ function patchLivingSnake(m){
     shader.uniforms.uLPulse = liveUniforms.uPulse;
     shader.uniforms.uLScale = liveUniforms.uScale;
 
-    // Gerakan napas & denyut lembut pada permukaan ular + kirim posisi lokal
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uLTime;\nuniform float uLScale;\nvarying vec3 vLocalPos;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -290,43 +279,44 @@ function patchLivingSnake(m){
         bw *= 0.65 + 0.35 * sin(uLTime * 0.7 + vLocalPos.x * 0.8);
         transformed += normalize(normal) * (bw * 0.007 / uLScale);`);
 
-    // Pertahankan warna Silver Chrome asli pada huruf LIL KID, namun buat badan ular (termasuk perut bawahnya) FULL HITAM MENGILAP
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uLBlink;\nuniform float uLPulse;\nvarying vec3 vLocalPos;\nfloat isSnakeMask = 0.0;\nfloat isEyeMask = 0.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
 
-        // Deteksi mata merah asli ular
+        // Mata merah asli ular
         isEyeMask = smoothstep(0.42, 0.72, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
 
-        // Deteksi area ular:
-        // 1. Bagian punggung ular yang gelap (luma < 0.24)
-        // 2. Bagian perut bawah ular yang putih/abu-abu di bawah huruf (vLocalPos.y < -0.34) & lilitan kanan luar (vLocalPos.x > 1.15)
-        float darkSnake = 1.0 - smoothstep(0.16, 0.27, luma);
-        float bellyUnder = 1.0 - smoothstep(-0.46, -0.30, vLocalPos.y);
-        float rightCoil = smoothstep(1.05, 1.32, vLocalPos.x);
-        float topArch = smoothstep(0.32, 0.48, vLocalPos.y);
+        // 1. Bagian punggung/kepala ular & lelehan api yang memang gelap (luma < 0.34)
+        float darkParts = 1.0 - smoothstep(0.24, 0.36, luma);
 
-        isSnakeMask = clamp(max(darkSnake, max(bellyUnder, max(rightCoil, topArch))), 0.0, 1.0) * (1.0 - isEyeMask);
+        // 2. Hanya perut ular yang melengkung paling bawah di bawah huruf (y < -0.45)
+        float bottomBelly = 1.0 - smoothstep(-0.55, -0.43, vLocalPos.y);
 
-        // Warna asli huruf Silver Chrome dibiarkan utuh 100%, sementara badan ular dikunci ke hitam obsidian pekat mengilap
-        vec3 obsidianBlack = vec3(0.004, 0.004, 0.006) + diffuseColor.rgb * 0.025;
-        diffuseColor.rgb = mix(diffuseColor.rgb, obsidianBlack, isSnakeMask);`)
+        isSnakeMask = clamp(max(darkParts, bottomBelly), 0.0, 1.0) * (1.0 - isEyeMask);
+
+        // Huruf Silver Chrome dibiarkan 100% asli, ular dikunci ke hitam pekat
+        vec3 deepBlack = vec3(0.001, 0.001, 0.002) + diffuseColor.rgb * 0.01;
+        diffuseColor.rgb = mix(diffuseColor.rgb, deepBlack, isSnakeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        // Huruf tetap chrome cermin mengilap (0.14), ular hitam licin mengilap (0.18)
-        roughnessFactor = mix(0.14, 0.18, isSnakeMask);`)
+        // Huruf tetap chrome mengilap (0.14), ular mengilap tajam (0.20)
+        roughnessFactor = mix(0.14, 0.20, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        // Huruf tetap full logam silver chrome (0.94), ular non-metalik glossy (0.06) agar tidak terlihat abu-abu
-        metalnessFactor = mix(0.94, 0.06, isSnakeMask);`)
+        // Huruf full silver chrome (0.95), ular 0.0 agar tidak memantulkan abu-abu environment
+        metalnessFactor = mix(0.95, 0.0, isSnakeMask);`)
+      .replace('#include <envmap_fragment>', `#include <envmap_fragment>
+        // Redam pantulan lingkungan putih pada ular hitam agar tetap hitam pekat saat kena lampu
+        #ifdef USE_ENVMAP
+          outgoingLight *= mix(1.0, 0.18, isSnakeMask);
+        #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // Mata merah asli ular menyala & berkedip alami
         if (isEyeMask > 0.05) {
           float eyeOpen = 1.0 - uLBlink;
           diffuseColor.rgb *= mix(0.05, 1.0, eyeOpen);
           totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.0 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-silverchrome-black-snake-v8';
+  m.customProgramCacheKey = () => 'lk-chrome-pureblack-v9';
   m.needsUpdate = true;
 }
 
@@ -342,7 +332,7 @@ function tuneMaterials(root){
       seen.add(m);
       if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
         m.envMap = envTex;
-        m.envMapIntensity = 1.3;
+        m.envMapIntensity = 1.25;
         m.needsUpdate = true;
         patchLivingSnake(m);
       }
@@ -351,7 +341,6 @@ function tuneMaterials(root){
   return firstMesh;
 }
 
-/* ================== MEMUAT MODEL ================== */
 let modelReady = false;
 const draco = new DRACOLoader();
 draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
@@ -393,7 +382,6 @@ loader.load(CONFIG.src + '?v=3', gltf => {
   showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err));
 });
 
-/* ================== EXPORT VIDEO HD 60FPS ================== */
 let lastExportUrl = null, lastExportFile = null, exporting = false;
 function closeRecOverlay(){
   $('recOverlay').classList.remove('active');
@@ -552,7 +540,6 @@ async function runExport(){
   recActions.style.display = 'flex';
 }
 
-/* ================== LOOP ANIMASI HIDUP ================== */
 let tl = 0, last = performance.now();
 let blinkAt = 1.4, blinkStart = -1;
 
