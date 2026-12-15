@@ -13,6 +13,7 @@
   html,body{ margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden;
     font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
   body{ display:flex; align-items:center; justify-content:center; }
+
   #stage{ position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:#000; touch-action:none; user-select:none; }
   #stage canvas{ display:block; width:100%!important; height:100%!important; touch-action:none; }
 
@@ -53,7 +54,7 @@
 
 <div id="bar">
   <button id="bMusic">Play Lagu</button>
-  <button id="bRec20" class="hot">Download (20s)</button>
+  <button id="bRec26" class="hot">Download (26s)</button>
 </div>
 
 <audio id="bgAudio" src="./lagu.mp3" loop preload="auto" playsinline></audio>
@@ -64,7 +65,7 @@
   <div id="recPct">0%</div>
   <div id="recSub">Menyiapkan render video...</div>
   <div id="recActions">
-    <a id="recSaveLink" class="btn" download="lil_kid_20s.mp4">Simpan MP4</a>
+    <a id="recSaveLink" class="btn" download="lil_kid_26s.mp4">Simpan MP4</a>
     <button id="recShareBtn">Simpan ke Galeri / Share</button>
     <button id="recCloseBtn">Tutup</button>
   </div>
@@ -87,10 +88,11 @@ const CONFIG = {
   src: './lil_kid.glb',
   bgSrc: './bg.jpg',
   audioSrc: './lagu.mp3',
-  duration: 20.0,          // Durasi tepat 20.0 detik sesuai video_1.mp4
-  baseYawDeg: -8,
-  swingDeg: 42,
-  hover: 0.042,
+  duration: 26.35,
+  flagAspect: 1.5,
+  baseYawDeg: -6,
+  swingDeg: 40,
+  hover: 0.036,
   fov: 30,
   bg: '#000000',
   text: 'EDIT BY BERLIN'
@@ -110,11 +112,42 @@ function showError(msg){
 addEventListener('error', ev => showError('ERROR: ' + (ev.message || ev.error)));
 addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason && (ev.reason.message || ev.reason))));
 
-/* ================== KONTROL LAGU (PLAY / PAUSE + SINKRON 20 DETIK) ================== */
+/* ================== KONTROL LAGU + REACTIVE BASS ANALYSER ================== */
 const bgAudio = $('bgAudio');
 bgAudio.src = CONFIG.audioSrc;
 const bMusic = $('bMusic');
 let isPlayingMusic = false;
+let audioCtx = null, analyser = null, freqData = null;
+
+function setupAudioAnalyser(){
+  if (audioCtx) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioCtx = new AudioCtx();
+    const srcNode = audioCtx.createMediaElementSource(bgAudio);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.82;
+    srcNode.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+  } catch(e) {
+    analyser = null;
+  }
+}
+
+function getBassEnergy(clock){
+  if (isPlayingMusic && analyser && freqData) {
+    analyser.getByteFrequencyData(freqData);
+    let sum = 0;
+    for (let i = 0; i < 6; i++) sum += freqData[i];
+    return Math.min(1.0, (sum / (6 * 255)) * 1.35);
+  }
+  // Denyut bass alami saat preview tanpa lagu atau saat render video
+  const beat = Math.pow(0.5 + 0.5 * Math.sin(clock * 5.2), 3.0);
+  return 0.25 + beat * 0.45;
+}
 
 function updateMusicBtn(){
   if (isPlayingMusic) {
@@ -128,6 +161,8 @@ function updateMusicBtn(){
 
 bMusic.onclick = async () => {
   try {
+    setupAudioAnalyser();
+    if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
     if (bgAudio.paused) {
       bgAudio.currentTime = 0;
       tl = 0;
@@ -145,65 +180,46 @@ bMusic.onclick = async () => {
 
 bgAudio.addEventListener('ended', () => { isPlayingMusic = false; updateMusicBtn(); });
 
-/* ================== TIMELINE 20 DETIK CLEAN SHOWCASE (SESUAI KONSEP VIDEO_1.MP4) ================== */
+/* ================== TIMELINE 26.35 DETIK MULUS ================== */
 function motionAt(t){
   t = ((t % D) + D) % D;
   const A = CONFIG.swingDeg * DEG;
 
-  if (t < 3.6) {
-    // 00:00.0 - 00:03.6: Diam mantap menghadap depan (pose ikonik pembuka)
-    return {
-      yaw: 0,
-      pitch: 0,
-      roll: 0,
-      zoom: 1.0,
-      speed: 0.0,
-      glint: 0.14
-    };
-  } else if (t < 8.0) {
-    // 00:03.6 - 00:08.0: Menoleh mulus ke kiri (+42°) + zoom-in lembut memperlihatkan kepala ular
-    const u = easeInOutCubic((t - 3.6) / 4.4);
+  if (t < 4.5) {
+    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0, glint: 0.16 };
+  } else if (t < 10.5) {
+    const u = easeInOutCubic((t - 4.5) / 6.0);
     return {
       yaw: A * u,
-      pitch: -0.025 * u,
-      roll: -0.025 * u,
-      zoom: lerp(1.0, 0.86, u),
-      speed: Math.sin(u * Math.PI) * 0.25,
-      glint: 0.14 + Math.sin(u * Math.PI) * 0.12
+      pitch: -0.02 * u,
+      roll: -0.02 * u,
+      zoom: lerp(1.0, 0.88, u),
+      speed: Math.sin(u * Math.PI) * 0.22,
+      glint: 0.16 + Math.sin(u * Math.PI) * 0.12
     };
-  } else if (t < 13.0) {
-    // 00:08.0 - 00:13.0: Menyapu mulus dari kiri ke kanan (+42° -> -42°) memperlihatkan lekukan ekor ular
-    const u = easeInOutCubic((t - 8.0) / 5.0);
+  } else if (t < 17.5) {
+    const u = easeInOutCubic((t - 10.5) / 7.0);
     return {
       yaw: lerp(A, -A, u),
-      pitch: lerp(-0.025, 0.025, u),
-      roll: lerp(-0.025, 0.025, u),
-      zoom: lerp(0.86, 0.88, u),
-      speed: Math.sin(u * Math.PI) * 0.30,
-      glint: 0.14 + Math.sin(u * Math.PI) * 0.14
+      pitch: lerp(-0.02, 0.02, u),
+      roll: lerp(-0.02, 0.02, u),
+      zoom: lerp(0.88, 0.90, u),
+      speed: Math.sin(u * Math.PI) * 0.25,
+      glint: 0.16 + Math.sin(u * Math.PI) * 0.14
     };
-  } else if (t < 18.2) {
-    // 00:13.0 - 00:18.2: 1x Putaran penuh 360° yang mulus & berkelas kembali menghadap depan (-42° -> +360°)
-    const u = easeInOutCubic((t - 13.0) / 5.2);
-    const pullBack = Math.sin(u * Math.PI) * 0.11;
+  } else if (t < 24.0) {
+    const u = easeInOutCubic((t - 17.5) / 6.5);
+    const pullBack = Math.sin(u * Math.PI) * 0.09;
     return {
       yaw: lerp(-A, 360 * DEG, u),
-      pitch: 0.025 * (1 - u),
-      roll: 0.025 * (1 - u),
-      zoom: lerp(0.88, 1.0, u) + pullBack,
-      speed: Math.sin(u * Math.PI) * 0.90,
-      glint: 0.14 + Math.sin(u * Math.PI) * 0.24
+      pitch: 0.02 * (1 - u),
+      roll: 0.02 * (1 - u),
+      zoom: lerp(0.90, 1.0, u) + pullBack,
+      speed: Math.sin(u * Math.PI) * 0.78,
+      glint: 0.16 + Math.sin(u * Math.PI) * 0.26
     };
   } else {
-    // 00:18.2 - 00:20.0: Diam mantap kembali menghadap depan (seamless loop ke 00:00)
-    return {
-      yaw: 0,
-      pitch: 0,
-      roll: 0,
-      zoom: 1.0,
-      speed: 0.0,
-      glint: 0.14
-    };
+    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0, glint: 0.16 };
   }
 }
 
@@ -212,14 +228,14 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.74;
+scene.environmentIntensity = 0.78;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -227,24 +243,24 @@ controls.enableDamping = false;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan Studio Tajam (Crimson & Silver Rim) agar Black Obsidian kontras di depan Bendera
-const keyLight = new THREE.SpotLight('#ffffff', 720, 0, 0.50, 0.68, 2);
-keyLight.position.set(0, 6.8, 8.2);
+// Pencahayaan Studio Tajam (Silver Bevel + Crimson Fire Glow)
+const keyLight = new THREE.SpotLight('#ffffff', 780, 0, 0.52, 0.70, 2);
+keyLight.position.set(0, 6.8, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const sweepRim = new THREE.DirectionalLight('#ffffff', 3.4);
+const sweepRim = new THREE.DirectionalLight('#ffffff', 3.6);
 sweepRim.position.set(4.5, 3.2, -3.5);
 
-const rimRed = new THREE.DirectionalLight('#ff1826', 4.4);
-rimRed.position.set(6.2, 2.0, -4.5);
+const rimRed = new THREE.DirectionalLight('#ff1822', 4.8);
+rimRed.position.set(5.8, 1.8, -3.8);
 
-const rimSilver = new THREE.DirectionalLight('#e2e8ff', 4.4);
-rimSilver.position.set(-6.2, 3.6, -4.2);
+const rimSilver = new THREE.DirectionalLight('#eef2ff', 4.6);
+rimSilver.position.set(-6.0, 3.8, -4.0);
 
-const fill = new THREE.HemisphereLight('#5c6478', '#000000', 0.18);
+const fill = new THREE.HemisphereLight('#687084', '#000000', 0.22);
 scene.add(keyLight, keyLight.target, sweepRim, rimRed, rimSilver, fill);
 
-/* ================== 3D WAVING BLACKOUT US FLAG BACKGROUND (bg.jpg) ================== */
+/* ================== 3D WAVING BLACKOUT US FLAG (SOFT BLUR HALUS / TIDAK BLUR BANGET) ================== */
 const flagUniforms = {
   tFlag: { value: null },
   uTime: { value: 0 },
@@ -262,12 +278,12 @@ const flagMat = new THREE.ShaderMaterial({
     void main(){
       vUv = uv;
       vec3 pos = position;
-      float pin = smoothstep(0.0, 0.18, uv.x);
-      float w1 = sin(pos.x * 0.85 - uTime * 1.35 + pos.y * 0.25);
-      float w2 = cos(pos.x * 1.65 - uTime * 1.95 - pos.y * 0.55) * 0.35;
-      float disp = (w1 + w2) * 0.36 * pin;
+      float pin = smoothstep(0.0, 0.15, uv.x);
+      float w1 = sin(pos.x * 0.80 - uTime * 1.25 + pos.y * 0.22);
+      float w2 = cos(pos.x * 1.55 - uTime * 1.80 - pos.y * 0.50) * 0.32;
+      float disp = (w1 + w2) * 0.32 * pin;
       pos.z += disp;
-      pos.y += sin(pos.x * 0.7 - uTime * 1.1) * 0.05 * pin;
+      pos.y += sin(pos.x * 0.65 - uTime * 1.0) * 0.045 * pin;
       vWave = w1 * 0.7 + w2;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
     }
@@ -277,21 +293,33 @@ const flagMat = new THREE.ShaderMaterial({
     uniform float uHasTex;
     varying vec2 vUv;
     varying float vWave;
+
     void main(){
       if (uHasTex < 0.5) {
         gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
       }
-      vec3 tex = texture2D(tFlag, vUv).rgb;
-      float gray = dot(tex, vec3(0.299, 0.587, 0.114));
 
-      // Bayangan lipatan kain 3D dinamis mengikuti gelombang angin
-      float foldShade = 0.72 + 0.36 * vWave;
+      // Soft-Focus Blur ringan (bintang & garis bendera tetap jelas, hanya diperlembut sedikit)
+      vec2 texel = vec2(0.0024, 0.0036);
+      vec3 blurTex = vec3(0.0);
+      float wTotal = 0.0;
+      for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+          float w = (x == 0 && y == 0) ? 5.0 : ((x == 0 || y == 0) ? 2.0 : 1.0);
+          vec2 sUv = clamp(vUv + vec2(float(x), float(y)) * texel, 0.0, 1.0);
+          blurTex += texture2D(tFlag, sUv).rgb * w;
+          wTotal += w;
+        }
+      }
+      blurTex /= wTotal;
 
-      // Redupkan kecerahan bendera (~42%) + vignette hitam pekat di tepi layar agar objek depan super fokus
+      float gray = dot(blurTex, vec3(0.299, 0.587, 0.114));
+      float foldShade = 0.82 + 0.24 * vWave;
+
       vec2 c = vUv - 0.5;
-      float vig = 1.0 - smoothstep(0.22, 0.72, length(c * vec2(1.05, 1.15)));
-      float finalLum = gray * 0.42 * foldShade * vig;
+      float vig = 1.0 - smoothstep(0.32, 0.78, length(c * vec2(0.95, 1.05))) * 0.62;
+      float finalLum = gray * 0.64 * foldShade * vig;
 
       gl_FragColor = vec4(vec3(finalLum), 1.0);
     }
@@ -304,7 +332,7 @@ flagMesh.renderOrder = -10;
 scene.add(flagMesh);
 
 const texLoader = new THREE.TextureLoader();
-texLoader.load(CONFIG.bgSrc + '?v=1', tex => {
+texLoader.load(CONFIG.bgSrc + '?v=3', tex => {
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearFilter;
@@ -314,12 +342,12 @@ texLoader.load(CONFIG.bgSrc + '?v=1', tex => {
   flagUniforms.uHasTex.value = 0.0;
 });
 
-/* ================== POST PROCESSING CLEAN LUXURY ================== */
+/* ================== POST PROCESSING: ANAMORPHIC LENS FLARE + OUTER CHROMATIC ABERRATION ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.25, 0.45, 0.87);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.25, 0.45, 0.85);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -329,7 +357,7 @@ const luxuryPass = new ShaderPass({
     tTitle: { value: null },
     uTime: { value: 0 },
     uSpeed: { value: 0 },
-    uGlint: { value: 0.14 }
+    uGlint: { value: 0.16 }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
@@ -345,11 +373,13 @@ const luxuryPass = new ShaderPass({
 
     void main(){
       vec2 uv = vUv;
+      vec2 center = uv - 0.5;
+      float edgeDist = length(center);
 
-      // 1. Directional Motion Blur halus hanya saat puncak putaran 360°
+      // 1. Directional Motion Blur saat putaran 360° + Subtle Edge Blur tipis di pinggir layar
       vec3 col = vec3(0.0);
-      float blurAmt = uSpeed * 0.0055;
-      if (blurAmt > 0.0005) {
+      float blurAmt = uSpeed * 0.0052 + smoothstep(0.42, 0.76, edgeDist) * 0.0012;
+      if (blurAmt > 0.0003) {
         float wSum = 0.0;
         for (int i = -2; i <= 2; i++) {
           float fi = float(i);
@@ -363,23 +393,33 @@ const luxuryPass = new ShaderPass({
         col = texture2D(tDiffuse, uv).rgb;
       }
 
-      // 2. Anamorphic Glint tipis pada pantulan tepi Crimson & Silver
+      // 2. Subtle Chromatic Aberration hanya di bagian paling pinggir frame (lensa anamorphic)
+      float caMask = smoothstep(0.36, 0.75, edgeDist) * (0.0012 + uSpeed * 0.0015);
+      if (caMask > 0.0001) {
+        vec2 dir = normalize(center + 1e-5);
+        float rCh = texture2D(tDiffuse, clamp(uv + dir * caMask, 0.0, 1.0)).r;
+        float bCh = texture2D(tDiffuse, clamp(uv - dir * caMask, 0.0, 1.0)).b;
+        col.r = mix(col.r, rCh, 0.65);
+        col.b = mix(col.b, bCh, 0.65);
+      }
+
+      // 3. Anamorphic Lens Flare Sweep pada kilau perak & merah saat berputar
       vec3 glint = vec3(0.0);
-      for (int i = -4; i <= 4; i++) {
+      for (int i = -5; i <= 5; i++) {
         float fi = float(i);
-        vec2 sUv = clamp(uv + vec2(fi * 0.006, 0.0), 0.0, 1.0);
+        vec2 sUv = clamp(uv + vec2(fi * 0.0065, 0.0), 0.0, 1.0);
         vec3 sCol = texture2D(tDiffuse, sUv).rgb;
         float bright = max(0.0, dot(sCol, vec3(0.35, 0.55, 0.10)) - 0.62);
-        float w = exp(-abs(fi) * 0.48);
+        float w = exp(-abs(fi) * 0.45);
         glint += sCol * bright * w;
       }
       col += glint * uGlint;
 
-      // 3. Film Grain 35mm tipis
+      // 4. Film Grain 35mm tipis
       float grain = hash12(gl_FragCoord.xy + fract(uTime * 15.73) * 1000.0) - 0.5;
-      col += grain * 0.020;
+      col += grain * 0.018;
 
-      // 4. Overlay teks EDIT BY BERLIN tajam di bawah
+      // 5. Overlay teks EDIT BY BERLIN tajam di bawah
       vec4 ti = texture2D(tTitle, vUv);
       gl_FragColor = vec4(mix(clamp(col, 0.0, 1.0), ti.rgb, ti.a), 1.0);
     }`
@@ -391,7 +431,63 @@ const pivot = new THREE.Group();
 scene.add(holder);
 holder.add(pivot);
 
-/* ================== ASAP 3D DI BELAKANG OBJEK (STATIS TERPISAH AGAR TIDAK TABRAKAN) ================== */
+/* ================== FLOATING ASH & CRIMSON EMBERS (PARTIKEL ABU & BARA HALUS) ================== */
+const emberCount = 55;
+const emberGeo = new THREE.BufferGeometry();
+const emberPos = new Float32Array(emberCount * 3);
+const emberCol = new Float32Array(emberCount * 3);
+const emberMeta = [];
+
+for (let i = 0; i < emberCount; i++) {
+  const x = (Math.random() - 0.5) * 6.5;
+  const y = (Math.random() - 0.5) * 4.2;
+  const z = -4.2 + Math.random() * 4.8; // Berada di antara bendera (-6.5) dan depan logo
+  emberPos[i * 3] = x;
+  emberPos[i * 3 + 1] = y;
+  emberPos[i * 3 + 2] = z;
+
+  const isRed = Math.random() < 0.35;
+  if (isRed) {
+    emberCol[i * 3] = 0.95; emberCol[i * 3 + 1] = 0.12; emberCol[i * 3 + 2] = 0.14;
+  } else {
+    emberCol[i * 3] = 0.72; emberCol[i * 3 + 1] = 0.75; emberCol[i * 3 + 2] = 0.82;
+  }
+  emberMeta.push({
+    x0: x, y0: y, z0: z,
+    vy: 0.12 + Math.random() * 0.18,
+    drift: 0.15 + Math.random() * 0.25,
+    ph: Math.random() * Math.PI * 2
+  });
+}
+emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+emberGeo.setAttribute('color', new THREE.BufferAttribute(emberCol, 3));
+
+function makeEmberSprite(){
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 32;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
+
+const emberMat = new THREE.PointsMaterial({
+  size: 0.055,
+  map: makeEmberSprite(),
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.68,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const emberPoints = new THREE.Points(emberGeo, emberMat);
+scene.add(emberPoints);
+
+/* ================== ASAP 3D TIPIS DI BELAKANG OBJEK ================== */
 function makeSmokeTexture(){
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
@@ -399,13 +495,13 @@ function makeSmokeTexture(){
   ctx.clearRect(0, 0, 256, 256);
 
   const puffs = [
-    { x: 128, y: 128, r: 108, a: 0.13 },
-    { x: 96,  y: 112, r: 78,  a: 0.11 },
-    { x: 162, y: 136, r: 82,  a: 0.10 },
-    { x: 118, y: 158, r: 70,  a: 0.09 },
-    { x: 145, y: 98,  r: 68,  a: 0.09 },
-    { x: 84,  y: 145, r: 58,  a: 0.07 },
-    { x: 174, y: 110, r: 56,  a: 0.07 }
+    { x: 128, y: 128, r: 108, a: 0.12 },
+    { x: 96,  y: 112, r: 78,  a: 0.10 },
+    { x: 162, y: 136, r: 82,  a: 0.09 },
+    { x: 118, y: 158, r: 70,  a: 0.08 },
+    { x: 145, y: 98,  r: 68,  a: 0.08 },
+    { x: 84,  y: 145, r: 58,  a: 0.06 },
+    { x: 174, y: 110, r: 56,  a: 0.06 }
   ];
   puffs.forEach(p => {
     const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.r);
@@ -428,16 +524,16 @@ const smokeTex = makeSmokeTexture();
 const smokePuffs = [];
 
 const smokeSeeds = [
-  { x: -1.48, y:  0.34, z: -0.68, s: 1.65, op: 0.21, sp: 0.34, ph: 0.0 },
-  { x: -0.85, y:  0.50, z: -0.75, s: 1.55, op: 0.19, sp: 0.30, ph: 1.1 },
-  { x: -0.10, y:  0.46, z: -0.72, s: 1.70, op: 0.18, sp: 0.32, ph: 2.3 },
-  { x:  0.68, y:  0.48, z: -0.70, s: 1.60, op: 0.19, sp: 0.31, ph: 3.4 },
-  { x:  1.46, y:  0.30, z: -0.65, s: 1.72, op: 0.21, sp: 0.36, ph: 4.5 },
-  { x:  1.56, y: -0.24, z: -0.58, s: 1.48, op: 0.18, sp: 0.38, ph: 5.2 },
-  { x:  0.92, y: -0.46, z: -0.68, s: 1.62, op: 0.19, sp: 0.29, ph: 0.8 },
-  { x:  0.08, y: -0.50, z: -0.72, s: 1.68, op: 0.18, sp: 0.31, ph: 1.9 },
-  { x: -0.80, y: -0.44, z: -0.66, s: 1.54, op: 0.19, sp: 0.33, ph: 2.9 },
-  { x: -1.52, y: -0.22, z: -0.58, s: 1.46, op: 0.18, sp: 0.37, ph: 3.9 }
+  { x: -1.52, y:  0.34, z: -0.68, s: 1.65, op: 0.18, sp: 0.32, ph: 0.0 },
+  { x: -0.88, y:  0.50, z: -0.75, s: 1.55, op: 0.16, sp: 0.28, ph: 1.1 },
+  { x: -0.10, y:  0.46, z: -0.72, s: 1.70, op: 0.15, sp: 0.30, ph: 2.3 },
+  { x:  0.70, y:  0.48, z: -0.70, s: 1.60, op: 0.17, sp: 0.29, ph: 3.4 },
+  { x:  1.48, y:  0.30, z: -0.65, s: 1.72, op: 0.18, sp: 0.34, ph: 4.5 },
+  { x:  1.58, y: -0.24, z: -0.58, s: 1.48, op: 0.15, sp: 0.36, ph: 5.2 },
+  { x:  0.94, y: -0.46, z: -0.68, s: 1.62, op: 0.16, sp: 0.27, ph: 0.8 },
+  { x:  0.08, y: -0.50, z: -0.72, s: 1.68, op: 0.15, sp: 0.29, ph: 1.9 },
+  { x: -0.82, y: -0.44, z: -0.66, s: 1.54, op: 0.16, sp: 0.31, ph: 2.9 },
+  { x: -1.54, y: -0.22, z: -0.58, s: 1.46, op: 0.15, sp: 0.35, ph: 3.9 }
 ];
 
 smokeSeeds.forEach(cfg => {
@@ -455,25 +551,25 @@ smokeSeeds.forEach(cfg => {
   smokePuffs.push({ sprite: sp, mat, cfg });
 });
 
-/* ================== OVERLAY TEKS BAWAH (KECIL, PUTIH BERSIH, TENGAH) ================== */
+/* ================== OVERLAY TEKS BAWAH ================== */
 const isPhone = matchMedia('(pointer: coarse)').matches;
 let titleTex = null;
 function makeTitleTexture(W, H){
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   const baseUnit = Math.min(W, H);
-  const size = Math.max(18, Math.round(baseUnit * 0.024));
+  const size = Math.max(18, Math.round(baseUnit * 0.025));
   const chars = [...CONFIG.text];
   ctx.font = `600 ${size}px Cinzel, "Times New Roman", serif`;
   ctx.textBaseline = 'middle';
 
-  const gap = size * 0.26;
+  const gap = size * 0.24;
   const widths = chars.map(ch => ctx.measureText(ch).width);
   const total = widths.reduce((p, q) => p + q, 0) + gap * (chars.length - 1);
-  const y = H * 0.915;
+  const y = H * 0.905;
   let x = (W - total) / 2;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fillStyle = 'rgba(245, 245, 248, 0.92)';
   chars.forEach((ch, i) => {
     ctx.fillText(ch, x, y);
     x += widths[i] + gap;
@@ -487,20 +583,20 @@ function setTitle(W, H){
   luxuryPass.uniforms.tTitle.value = titleTex;
 }
 function refreshTitle(){
-  const W = isPhone ? 1080 : 1920;
+  const W = isPhone ? 1200 : 1920;
   const H = Math.round(W * (stage.clientHeight || innerHeight) / (stage.clientWidth || innerWidth));
   setTitle(W, H);
 }
 if (document.fonts && document.fonts.load) document.fonts.load('600 40px Cinzel').then(refreshTitle).catch(() => {});
 
-/* ================== KAMERA LURUS PRESISI + AUTO-SCALE BENDERA ================== */
-let baseDist = 7.2, renderingVideo = false, userInteracting = false;
+/* ================== KAMERA & PROPORSIONAL BENDERA ================== */
+let baseDist = 6.2, renderingVideo = false, userInteracting = false;
 controls.addEventListener('start', () => { userInteracting = true; });
 controls.addEventListener('end', () => { userInteracting = false; });
 
 function computeDist(){
   const v = camera.fov * DEG / 2, h = Math.atan(Math.tan(v) * camera.aspect);
-  return (2 * 1.18) / Math.sin(Math.min(v, h));
+  return (2 * 1.05) / Math.sin(Math.min(v, h));
 }
 function applyAspect(a){
   camera.aspect = a; camera.updateProjectionMatrix();
@@ -509,7 +605,7 @@ function applyAspect(a){
   const distToFlag = baseDist + 6.5;
   const visH = 2 * Math.tan(camera.fov * DEG / 2) * distToFlag;
   const visW = visH * a;
-  flagMesh.scale.set(Math.max(1.0, (visW * 1.35) / 18), Math.max(1.0, (visH * 1.35) / 12), 1);
+  flagMesh.scale.set(Math.max(1.0, (visW * 1.12) / 18), Math.max(1.0, (visH * 1.12) / 12), 1);
 }
 function resize(){
   if (renderingVideo) return;
@@ -528,7 +624,7 @@ function resetCamera(){
 resetCamera(); resize();
 addEventListener('resize', resize);
 
-/* ================== SHADER MATERIAL: BLACK OBSIDIAN + BLOOD CRIMSON & SILVER RIM ================== */
+/* ================== SHADER MATERIAL: BLACK OBSIDIAN + SILVER EDGE + CRIMSON RECESS ================== */
 const liveUniforms = {
   uTime: { value: 0 },
   uBlink: { value: 0 },
@@ -552,45 +648,41 @@ function patchLivingSnake(m){
         transformed += normalize(normal) * (bw * 0.006 / uLScale);`);
 
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uLBlink;\nuniform float uLPulse;\nvarying vec3 vLocalPos;\nfloat isSnakeMask = 0.0;\nfloat isEyeMask = 0.0;\nfloat edgeDetail = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform float uLBlink;\nuniform float uLPulse;\nvarying vec3 vLocalPos;\nfloat isSnakeMask = 0.0;\nfloat isEyeMask = 0.0;\nfloat edgeDetail = 0.0;\nfloat innerFireMask = 0.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
 
-        // Mata merah asli ular
         isEyeMask = smoothstep(0.42, 0.72, diffuseColor.r) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.g)) * (1.0 - smoothstep(0.18, 0.38, diffuseColor.b));
 
-        // Area ular & lelehan api + perut bawah
         float darkParts = 1.0 - smoothstep(0.24, 0.36, luma);
         float bottomBelly = 1.0 - smoothstep(-0.55, -0.43, vLocalPos.y);
         isSnakeMask = clamp(max(darkParts, bottomBelly), 0.0, 1.0) * (1.0 - isEyeMask);
 
-        // Deteksi ukiran api tajam di huruf
-        edgeDetail = smoothstep(0.36, 0.78, luma);
+        edgeDetail = smoothstep(0.44, 0.82, luma);
+        innerFireMask = smoothstep(0.26, 0.42, luma) * (1.0 - smoothstep(0.42, 0.58, luma)) * (1.0 - isSnakeMask);
 
-        // Huruf Black Obsidian pekat dengan kilau perak tajam di puncak ukiran
-        vec3 blackObsidian = vec3(0.010, 0.011, 0.014) + vec3(0.14, 0.15, 0.18) * pow(edgeDetail, 1.5);
+        vec3 blackObsidian = vec3(0.012, 0.013, 0.016)
+                           + vec3(0.24, 0.25, 0.28) * pow(edgeDetail, 1.4)
+                           + vec3(0.24, 0.02, 0.03) * innerFireMask;
 
-        // Ular hitam obsidian pekat mengilap
         vec3 snakeObsidian = vec3(0.002, 0.002, 0.003) + diffuseColor.rgb * 0.01;
 
         vec3 finalMetal = mix(blackObsidian, snakeObsidian, isSnakeMask);
         diffuseColor.rgb = mix(finalMetal, diffuseColor.rgb, isEyeMask);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(0.17, 0.15, isSnakeMask);`)
+        roughnessFactor = mix(0.16, 0.15, isSnakeMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(0.95, 0.15, isSnakeMask);`)
+        metalnessFactor = mix(0.96, 0.15, isSnakeMask);`)
       .replace('#include <envmap_fragment>', `#include <envmap_fragment>
         #ifdef USE_ENVMAP
-          outgoingLight *= mix(0.26 + edgeDetail * 0.58, 0.14, isSnakeMask);
+          outgoingLight *= mix(0.28 + edgeDetail * 0.65, 0.14, isSnakeMask);
         #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // Blood Crimson & Silver Fresnel Rim agar siluet terpisah tegas dari bendera di belakang
         vec3 nW = normalize(normal);
         vec3 viewDirW = normalize(vViewPosition);
-        float fresnel = pow(1.0 - clamp(abs(dot(nW, viewDirW)), 0.0, 1.0), 3.1);
-        float sideBlend = clamp(nW.x * 0.5 + 0.5, 0.0, 1.0);
-        vec3 rimTint = mix(vec3(0.26, 0.29, 0.35), vec3(0.55, 0.04, 0.07), sideBlend);
-        totalEmissiveRadiance += rimTint * fresnel * (1.0 - isSnakeMask) * (0.45 + 0.55 * edgeDetail);
+        float fresnel = pow(1.0 - clamp(abs(dot(nW, viewDirW)), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += vec3(0.34, 0.36, 0.40) * fresnel * (1.0 - isSnakeMask) * (0.45 + 0.55 * edgeDetail);
+        totalEmissiveRadiance += vec3(0.30, 0.02, 0.03) * innerFireMask * uLPulse;
 
         if (isEyeMask > 0.05) {
           float eyeOpen = 1.0 - uLBlink;
@@ -598,7 +690,7 @@ function patchLivingSnake(m){
           totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.2 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-obsidian-flag-clean-v18';
+  m.customProgramCacheKey = () => 'lk-ref-exact-fx-v20';
   m.needsUpdate = true;
 }
 
@@ -614,7 +706,7 @@ function tuneMaterials(root){
       seen.add(m);
       if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial){
         m.envMap = envTex;
-        m.envMapIntensity = 1.25;
+        m.envMapIntensity = 1.30;
         m.needsUpdate = true;
         patchLivingSnake(m);
       }
@@ -665,7 +757,7 @@ loader.load(CONFIG.src + '?v=3', gltf => {
   showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err));
 });
 
-/* ================== EXPORT VIDEO HD 60FPS (TEPAT 20.0 DETIK + AUDIO LAGU) ================== */
+/* ================== EXPORT VIDEO HD 60FPS (RASIO 3:2 + DURASI 26.35 DETIK) ================== */
 let lastExportUrl = null, lastExportFile = null, exporting = false;
 function closeRecOverlay(){
   $('recOverlay').classList.remove('active');
@@ -679,7 +771,7 @@ $('recShareBtn').onclick = async () => {
     $('recSaveLink').click();
     return;
   }
-  try { await navigator.share({ files: [lastExportFile], title: 'LIL KID 20s' }); } catch(e){}
+  try { await navigator.share({ files: [lastExportFile], title: 'LIL KID 26s' }); } catch(e){}
 };
 
 function setRenderResolution(w, h, pr = 1){
@@ -694,7 +786,7 @@ function exportFrame(tlv, clk){
   composer.render();
 }
 
-$('bRec20').onclick = () => {
+$('bRec26').onclick = () => {
   if (exporting) return;
   if (!modelReady) return showError('Model belum selesai dimuat.');
   exportVideo60FPS(CONFIG.duration);
@@ -739,7 +831,7 @@ async function runExport(exportDur){
   recPct.textContent = '0%'; recSub.textContent = `Menyiapkan render video ${secLabel} detik...`;
   $('recOverlay').classList.add('active');
 
-  const W = isPhone ? 1080 : 1920, H = isPhone ? 1920 : 1080, fps = 60;
+  const W = isPhone ? 1200 : 1620, H = isPhone ? 800 : 1080, fps = 60;
   const bitrate = isPhone ? 12000000 : 18000000;
   const totalFrames = Math.round(exportDur * fps), dt = 1 / fps;
 
@@ -841,7 +933,7 @@ async function runExport(exportDur){
     const cands = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
     mimeType = cands.find(m => MediaRecorder.isTypeSupported(m)) || '';
     ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-    const rW = isPhone ? 720 : 1280, rH = isPhone ? 1280 : 720;
+    const rW = 1080, rH = 720;
     setRenderResolution(rW, rH, 1); setTitle(rW, rH);
     const stream = renderer.domElement.captureStream(60);
     const recorder = new MediaRecorder(stream, { mimeType: mimeType || undefined, videoBitsPerSecond: 10000000 });
@@ -891,7 +983,7 @@ async function runExport(exportDur){
   recActions.style.display = 'flex';
 }
 
-/* ================== LOOP ANIMASI SMOOTH (SESUAI KONSEP VIDEO_1.MP4) ================== */
+/* ================== LOOP ANIMASI SMOOTH (26.35 DETIK) ================== */
 let tl = 0, last = performance.now();
 let blinkAt = 1.4, blinkStart = -1;
 
@@ -907,8 +999,9 @@ function updateLivingEffects(now){
       k = Math.sin(p * Math.PI);
     }
   }
+  const bass = getBassEnergy(now);
   liveUniforms.uBlink.value = k;
-  liveUniforms.uPulse.value = 0.90 + 0.15 * Math.sin(now * 2.0);
+  liveUniforms.uPulse.value = 0.85 + bass * 0.45;
   liveUniforms.uTime.value = now;
 }
 
@@ -923,8 +1016,18 @@ function update(tlv, clock, forceCamera = false){
   // Update angin bendera 3D
   flagUniforms.uTime.value = clock;
 
-  // Dramatic Rim-Light Sweep menyapu permukaan Black Obsidian secara halus
-  const sweepAngle = (2 * Math.PI * tlv) / 10.0;
+  // Update partikel Floating Ash & Crimson Embers
+  const posAttr = emberGeo.attributes.position;
+  for (let i = 0; i < emberCount; i++) {
+    const em = emberMeta[i];
+    const yLoop = ((em.y0 + clock * em.vy + 2.1) % 4.2) - 2.1;
+    const xDrift = em.x0 + Math.sin(clock * 0.85 + em.ph) * em.drift;
+    posAttr.setXYZ(i, xDrift, yLoop, em.z0);
+  }
+  posAttr.needsUpdate = true;
+
+  // Dramatic Rim-Light Sweep
+  const sweepAngle = (2 * Math.PI * tlv) / 13.175;
   sweepRim.position.set(Math.sin(sweepAngle) * 5.2, 2.5 + Math.cos(sweepAngle) * 1.2, -2.5 + Math.cos(sweepAngle) * 2.2);
 
   // Animasi kepulan asap 3D terpisah di belakang objek
@@ -940,7 +1043,7 @@ function update(tlv, clock, forceCamera = false){
     p.mat.opacity = p.cfg.op * (0.88 + 0.12 * Math.sin(t * 1.2));
   }
 
-  // Kamera tegak mantap + zoom-in halus (tanpa miring-miring whip-pan)
+  // Kamera tegak mantap + zoom-in halus
   if (!userInteracting || forceCamera) {
     const floatX = Math.sin(clock * 1.4) * 0.012;
     const floatY = Math.cos(clock * 1.2) * 0.010;
