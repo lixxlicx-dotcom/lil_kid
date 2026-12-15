@@ -16,13 +16,13 @@
   #stage{ position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:#000; touch-action:none; user-select:none; }
   #stage canvas{ display:block; width:100%!important; height:100%!important; touch-action:none; }
 
-  #bar{ position:fixed; z-index:5; right:max(16px,env(safe-area-inset-right)); top:max(16px,env(safe-area-inset-top));
-    display:flex; gap:8px; transition:opacity .3s; }
+  #bar{ position:fixed; z-index:5; right:max(14px,env(safe-area-inset-right)); top:max(14px,env(safe-area-inset-top));
+    display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; transition:opacity .3s; }
   body.rec #bar{ opacity:0; pointer-events:none; }
-  button,.btn{ font:inherit; color:var(--ink); background:var(--panel); border:1px solid rgba(255,255,255,.18);
-    border-radius:12px; padding:10px 16px; min-height:42px; letter-spacing:.05em; cursor:pointer; backdrop-filter:blur(10px);
-    transition:all .2s ease; }
-  button:hover{ border-color:rgba(255,255,255,.45); transform:translateY(-1px); }
+  button,.btn{ font:inherit; color:var(--ink); background:var(--panel); border:1px solid rgba(255,255,255,.22);
+    border-radius:12px; padding:9px 14px; min-height:40px; letter-spacing:.04em; cursor:pointer; backdrop-filter:blur(10px);
+    transition:all .2s ease; font-size:12px; }
+  button:hover{ border-color:rgba(255,255,255,.55); transform:translateY(-1px); }
   button.hot{ background:linear-gradient(135deg, #8a0b12, #4d0509); border-color:#ff3b3b; box-shadow:0 4px 20px rgba(255,26,26,.28); font-weight:600; }
 
   #recOverlay{ position:fixed; inset:0; z-index:35; background:rgba(0,0,0,.88); backdrop-filter:blur(12px);
@@ -51,7 +51,8 @@
 <div id="stage"><canvas id="view"></canvas></div>
 
 <div id="bar">
-  <button id="bRec" class="hot">Download Video (11s)</button>
+  <button id="bRec11">Download (11s)</button>
+  <button id="bRec20" class="hot">Download (20s)</button>
 </div>
 
 <div id="center">Memuat lil_kid.glb…</div>
@@ -60,7 +61,7 @@
   <div id="recPct">0%</div>
   <div id="recSub">Menyiapkan render video...</div>
   <div id="recActions">
-    <a id="recSaveLink" class="btn" download="lil_kid_11s.mp4">Simpan MP4</a>
+    <a id="recSaveLink" class="btn" download="lil_kid.mp4">Simpan MP4</a>
     <button id="recShareBtn">Simpan ke Galeri / Share</button>
     <button id="recCloseBtn">Tutup</button>
   </div>
@@ -81,7 +82,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const CONFIG = {
   src: './lil_kid.glb',
-  duration: 11.0,
+  loopDuration: 11.0,    // durasi 1 siklus utama (11s & 20s berjalan mulus)
   baseYawDeg: -8,
   swingDeg: 42,
   spinDeg: 402,
@@ -91,12 +92,11 @@ const CONFIG = {
   text: 'EDIT BY BERLIN'
 };
 
-const D = CONFIG.duration;
+const D = CONFIG.loopDuration;
 const DEG = Math.PI / 180;
 const $ = id => document.getElementById(id);
 const lerp = (a, b, u) => a + (b - a) * u;
 const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
 
 function showError(msg){
   const e = $('err'); e.style.display = 'block';
@@ -108,36 +108,45 @@ addEventListener('unhandledrejection', ev => showError('ERROR: ' + (ev.reason &&
 
 /* ================== TIMELINE ROTASI & CAMERA DOLLY (AWGE STYLE) ================== */
 function motionAt(t){
-  t = ((t % D) + D) % D;
+  const cycle = Math.floor(t / D);
+  const lt = ((t % D) + D) % D;
   const A = CONFIG.swingDeg * DEG;
+  const dir = (cycle % 2 === 1) ? -1 : 1; // siklus ke-2 membalik arah toleh agar 20 detik makin variatif
 
-  if (t < 1.2) {
-    // Hero pose depan
-    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.0 };
-  } else if (t < 3.6) {
-    // Noleh ke kiri + kamera maju mendekat (dolly-in)
-    const u = easeInOutCubic((t - 1.2) / 2.4);
-    return { yaw: A * u, pitch: -0.04 * u, roll: -0.045 * u, zoom: lerp(1.0, 0.90, u), speed: Math.sin(u * Math.PI) * 0.4 };
-  } else if (t < 6.4) {
-    // Menyapu ke kanan + kamera tetap close-up
-    const u = easeInOutCubic((t - 3.6) / 2.8);
+  if (lt < 1.2) {
+    return { yaw: 0, pitch: 0, roll: 0, zoom: 1.0, speed: 0.15, glitch: 0.0 };
+  } else if (lt < 3.6) {
+    const u = easeInOutCubic((lt - 1.2) / 2.4);
     return {
-      yaw: lerp(A, -A, u),
-      pitch: Math.sin(u * Math.PI) * 0.03 - 0.04 * (1 - 2 * u),
-      roll: lerp(-0.045, 0.045, u),
-      zoom: lerp(0.90, 0.92, u),
-      speed: Math.sin(u * Math.PI) * 0.5
+      yaw: A * dir * u,
+      pitch: -0.05 * u,
+      roll: -0.055 * dir * u,
+      zoom: lerp(1.0, 0.79, u),
+      speed: 0.25 + Math.sin(u * Math.PI) * 0.55,
+      glitch: 0.0
+    };
+  } else if (lt < 6.4) {
+    const u = easeInOutCubic((lt - 3.6) / 2.8);
+    return {
+      yaw: lerp(A * dir, -A * dir, u),
+      pitch: Math.sin(u * Math.PI) * 0.04 - 0.05 * (1 - 2 * u),
+      roll: lerp(-0.055 * dir, 0.055 * dir, u),
+      zoom: lerp(0.79, 0.83, u),
+      speed: 0.25 + Math.sin(u * Math.PI) * 0.65,
+      glitch: 0.0
     };
   } else {
-    // Putaran penuh 360° + kamera pull-back dinamis
-    const u = easeInOutCubic((t - 6.4) / (D - 6.4));
-    const pull = Math.sin(u * Math.PI) * 0.06;
+    const u = easeInOutCubic((lt - 6.4) / (D - 6.4));
+    const pull = Math.sin(u * Math.PI) * 0.15;
+    // Micro-glitch singkat tepat di puncak putaran 360° (sekitar u = 0.48 - 0.56)
+    const gPeak = Math.exp(-Math.pow((u - 0.52) / 0.045, 2.0));
     return {
-      yaw: -A + CONFIG.spinDeg * DEG * u,
-      pitch: 0.04 * (1 - u),
-      roll: 0.045 * (1 - u),
-      zoom: lerp(0.92, 1.0, u) + pull,
-      speed: Math.sin(u * Math.PI) * 1.0
+      yaw: -A * dir + CONFIG.spinDeg * dir * DEG * u,
+      pitch: 0.05 * (1 - u),
+      roll: 0.055 * dir * (1 - u),
+      zoom: lerp(0.83, 1.0, u) + pull,
+      speed: 0.2 + Math.sin(u * Math.PI) * 1.25,
+      glitch: gPeak
     };
   }
 }
@@ -147,14 +156,14 @@ const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(CONFIG.bg);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = envTex;
-scene.environmentIntensity = 0.80;
+scene.environmentIntensity = 0.82;
 
 const camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.1, 200);
 const controls = new OrbitControls(camera, canvas);
@@ -163,40 +172,45 @@ controls.dampingFactor = 0.07;
 controls.minDistance = 2.5;
 controls.maxDistance = 24;
 
-// Pencahayaan Dark Gunmetal + Rim Light Merah & Putih
-const keyLight = new THREE.SpotLight('#ffffff', 600, 0, 0.55, 0.75, 2);
+// Pencahayaan Studio Dark Gunmetal + Sweeping Rim Light + Strobe Accent
+const keyLight = new THREE.SpotLight('#ffffff', 640, 0, 0.55, 0.75, 2);
 keyLight.position.set(0, 6.5, 8.5);
 keyLight.target.position.set(0, 0, 0);
 
-const rimRed = new THREE.DirectionalLight('#ff1a1a', 2.6);
+const sweepLight = new THREE.PointLight('#ff2424', 60, 16);
+sweepLight.position.set(3, 2, 4);
+
+const rimRed = new THREE.DirectionalLight('#ff1a1a', 3.2);
 rimRed.position.set(6, 2.2, -4.5);
 
-const rimWhite = new THREE.DirectionalLight('#ffffff', 3.5);
+const rimWhite = new THREE.DirectionalLight('#ffffff', 3.8);
 rimWhite.position.set(-6, 3.5, -4.2);
 
 const fill = new THREE.HemisphereLight('#788296', '#000000', 0.22);
-scene.add(keyLight, keyLight.target, rimRed, rimWhite, fill);
+scene.add(keyLight, keyLight.target, sweepLight, rimRed, rimWhite, fill);
 
-/* ================== POST PROCESSING: BLOOM + CHROMATIC ABERRATION + 35MM GRAIN + VIGNETTE ================== */
+/* ================== POST PROCESSING COMBO AWGE FULL EDITION ================== */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.28, 0.5, 0.87);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 288), 0.36, 0.55, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-const awgePostPass = new ShaderPass({
+const awgeComboPass = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null },
     tTitle: { value: null },
     uTime: { value: 0 },
-    uAberration: { value: 0.0018 }
+    uAberration: { value: 0.006 },
+    uGlitch: { value: 0.0 },
+    uSpeed: { value: 0.2 }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse, tTitle;
-    uniform float uTime, uAberration;
+    uniform float uTime, uAberration, uGlitch, uSpeed;
     varying vec2 vUv;
 
     float hash12(vec2 p) {
@@ -205,32 +219,78 @@ const awgePostPass = new ShaderPass({
       return fract((p3.x + p3.y) * p3.z);
     }
 
+    float hash11(float p) {
+      p = fract(p * 0.1031);
+      p *= p + 33.33;
+      p *= p + p;
+      return fract(p);
+    }
+
     void main(){
-      vec2 uv = vUv;
+      // 1. Fisheye Barrel Distortion (kelengkungan lensa wide ala video klip AWGE)
+      vec2 centered = vUv - 0.5;
+      float r2 = dot(centered, centered);
+      float barrelStrength = 0.085 + uSpeed * 0.045;
+      vec2 uv = 0.5 + centered * (1.0 + barrelStrength * r2);
+
+      // 2. Heat / Smoke Ripples + VHS Tracking Micro-Glitch saat puncak rotasi
+      float heatWave = sin(uv.y * 28.0 + uTime * 3.4) * 0.0012 * (0.4 + uSpeed * 0.6);
+      uv.x += heatWave;
+
+      if (uGlitch > 0.02) {
+        float band = floor(uv.y * 22.0 + floor(uTime * 30.0));
+        float rnd = hash11(band) - 0.5;
+        if (abs(rnd) > 0.28) {
+          uv.x += rnd * 0.045 * uGlitch;
+        }
+      }
+
       vec2 center = uv - 0.5;
       float dist = length(center);
 
-      // 1. Chromatic Aberration (RGB Split radial ala lensa analog AWGE)
-      vec2 offset = center * (dist * uAberration * 2.4);
-      float r = texture2D(tDiffuse, uv + offset).r;
-      float g = texture2D(tDiffuse, uv).g;
-      float b = texture2D(tDiffuse, uv - offset).b;
+      // 3. Chromatic Aberration (RGB Split radial)
+      vec2 offset = center * (dist * uAberration * 2.4) + vec2(uAberration * 0.5 + uGlitch * 0.012, 0.0);
+      float r = texture2D(tDiffuse, clamp(uv + offset, 0.0, 1.0)).r;
+      float g = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).g;
+      float b = texture2D(tDiffuse, clamp(uv - offset, 0.0, 1.0)).b;
       vec3 col = vec3(r, g, b);
 
-      // 2. Vignette Sinematik Halus di sudut layar
-      float vig = smoothstep(0.95, 0.28, dist);
-      col *= mix(0.68, 1.0, vig);
+      // 4. Anamorphic Horizontal Streak + Red Halation (pendar merah seluloid 35mm)
+      vec3 streak = vec3(0.0);
+      vec3 halation = vec3(0.0);
+      for (int i = -6; i <= 6; i++) {
+        float fi = float(i);
+        vec2 sUv = clamp(uv + vec2(fi * 0.009, 0.0), 0.0, 1.0);
+        vec3 sCol = texture2D(tDiffuse, sUv).rgb;
+        float bright = max(0.0, dot(sCol, vec3(0.3, 0.6, 0.1)) - 0.52);
+        float redHot = max(0.0, sCol.r - max(sCol.g, sCol.b) - 0.22);
+        float w = exp(-abs(fi) * 0.35);
+        streak += (sCol * bright * 0.42 + vec3(1.0, 0.08, 0.06) * redHot * 0.65) * w;
+        halation += vec3(0.95, 0.12, 0.05) * bright * w;
+      }
+      col += streak * 0.28 + halation * 0.14;
 
-      // 3. Film Grain 35mm bergerak (lebih kerasa di area abu-abu logam & bayangan)
-      float grain = hash12(gl_FragCoord.xy + fract(uTime * 13.37) * 1000.0) - 0.5;
-      col += grain * 0.032;
+      // 5. Dark Crimson Studio Aura di belakang objek + Vignette tepi lensa fisheye
+      float aura = smoothstep(0.65, 0.0, dist);
+      float pulseAura = 0.85 + 0.15 * sin(uTime * 2.4);
+      col += vec3(0.14, 0.012, 0.018) * aura * pulseAura;
 
-      // 4. Overlay teks EDIT BY BERLIN tajam di atas grain
+      float vig = smoothstep(0.86, 0.32, dist);
+      col *= mix(0.55, 1.0, vig);
+
+      // 6. Subtle CRT / VHS Scanlines + Film Grain 35mm bergerak
+      float scanline = 0.94 + 0.06 * sin(gl_FragCoord.y * 1.65 + uTime * 8.0);
+      col *= scanline;
+
+      float grain = hash12(gl_FragCoord.xy + fract(uTime * 17.13) * 1000.0) - 0.5;
+      col += grain * 0.055;
+
+      // 7. Overlay teks EDIT BY BERLIN tajam di atas semua efek
       vec4 ti = texture2D(tTitle, vUv);
       gl_FragColor = vec4(mix(clamp(col, 0.0, 1.0), ti.rgb, ti.a), 1.0);
     }`
 });
-composer.addPass(awgePostPass);
+composer.addPass(awgeComboPass);
 
 const holder = new THREE.Group();
 const pivot = new THREE.Group();
@@ -255,7 +315,7 @@ function makeTitleTexture(W, H){
   const y = H * 0.915;
   let x = (W - total) / 2;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
   chars.forEach((ch, i) => {
     ctx.fillText(ch, x, y);
     x += widths[i] + gap;
@@ -266,7 +326,7 @@ function makeTitleTexture(W, H){
 function setTitle(W, H){
   if (titleTex) titleTex.dispose();
   titleTex = makeTitleTexture(W, H);
-  awgePostPass.uniforms.tTitle.value = titleTex;
+  awgeComboPass.uniforms.tTitle.value = titleTex;
 }
 function refreshTitle(){
   const W = isPhone ? 1080 : 1920;
@@ -356,10 +416,10 @@ function patchLivingSnake(m){
         if (isEyeMask > 0.05) {
           float eyeOpen = 1.0 - uLBlink;
           diffuseColor.rgb *= mix(0.05, 1.0, eyeOpen);
-          totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.0 * uLPulse * eyeOpen);
+          totalEmissiveRadiance += vec3(1.0, 0.07, 0.03) * isEyeMask * (2.2 * uLPulse * eyeOpen);
         }`);
   };
-  m.customProgramCacheKey = () => 'lk-awge-gunmetal-v10';
+  m.customProgramCacheKey = () => 'lk-awge-combo-v12';
   m.needsUpdate = true;
 }
 
@@ -426,7 +486,7 @@ loader.load(CONFIG.src + '?v=3', gltf => {
   showError('Gagal memuat ' + CONFIG.src + '\n' + (err && err.message ? err.message : err));
 });
 
-/* ================== EXPORT VIDEO HD 60FPS ================== */
+/* ================== EXPORT VIDEO HD 60FPS (11 DETIK & 20 DETIK) ================== */
 let lastExportUrl = null, lastExportFile = null, exporting = false;
 function closeRecOverlay(){
   $('recOverlay').classList.remove('active');
@@ -440,7 +500,7 @@ $('recShareBtn').onclick = async () => {
     $('recSaveLink').click();
     return;
   }
-  try { await navigator.share({ files: [lastExportFile], title: 'LIL KID 11s' }); } catch(e){}
+  try { await navigator.share({ files: [lastExportFile], title: 'LIL KID 3D' }); } catch(e){}
 };
 
 function setRenderResolution(w, h, pr = 1){
@@ -455,14 +515,20 @@ function exportFrame(tlv, clk){
   composer.render();
 }
 
-$('bRec').onclick = () => {
+$('bRec11').onclick = () => {
   if (exporting) return;
   if (!modelReady) return showError('Model belum selesai dimuat.');
-  exportVideo60FPS();
+  exportVideo60FPS(11.0);
 };
 
-async function exportVideo60FPS(){
-  try { await runExport(); }
+$('bRec20').onclick = () => {
+  if (exporting) return;
+  if (!modelReady) return showError('Model belum selesai dimuat.');
+  exportVideo60FPS(20.0);
+};
+
+async function exportVideo60FPS(exportDur){
+  try { await runExport(exportDur); }
   catch(err) {
     console.warn(err);
     $('recSub').textContent = 'Gagal membuat video: ' + ((err && err.message) || err);
@@ -473,19 +539,20 @@ async function exportVideo60FPS(){
   }
 }
 
-async function runExport(){
+async function runExport(exportDur){
   if (lastExportUrl) { URL.revokeObjectURL(lastExportUrl); lastExportUrl = null; lastExportFile = null; }
   exporting = true;
   document.body.classList.add('rec');
 
+  const secLabel = Math.round(exportDur);
   const recPct = $('recPct'), recSub = $('recSub'), recActions = $('recActions');
   recActions.style.display = 'none'; $('recShareBtn').style.display = ''; $('recSaveLink').style.display = '';
-  recPct.textContent = '0%'; recSub.textContent = 'Menyiapkan render video 11 detik...';
+  recPct.textContent = '0%'; recSub.textContent = `Menyiapkan render video ${secLabel} detik...`;
   $('recOverlay').classList.add('active');
 
   const W = isPhone ? 1080 : 1920, H = isPhone ? 1920 : 1080, fps = 60;
   const bitrate = isPhone ? 12000000 : 18000000;
-  const totalFrames = Math.round(D * fps), dt = 1 / fps;
+  const totalFrames = Math.round(exportDur * fps), dt = 1 / fps;
 
   renderingVideo = true;
   setRenderResolution(W, H, 1);
@@ -507,7 +574,7 @@ async function runExport(){
       }
       if (!chosen) { encoder.close(); throw new Error('Codec H.264 tidak didukung'); }
       encoder.configure({ codec: chosen, width: W, height: H, bitrate, framerate: fps });
-      recSub.textContent = 'Merender video HD 60 FPS (jangan tutup halaman)...';
+      recSub.textContent = `Merender video ${secLabel}s HD 60 FPS (jangan tutup halaman)...`;
       blinkStart = -1; blinkAt = 1.4;
 
       for (let f = 0; f < totalFrames; f++) {
@@ -542,17 +609,17 @@ async function runExport(){
     const chunks = [];
     recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
     const stopped = new Promise(res => { recorder.onstop = () => { blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'video/mp4' }); res(); }; });
-    recSub.textContent = `Merekam video real-time (${D} detik)...`;
+    recSub.textContent = `Merekam video real-time (${secLabel} detik)...`;
     blinkStart = -1; blinkAt = 1.4;
     exportFrame(0, 0);
     recorder.start(200);
     await new Promise(resolve => {
       const t0 = performance.now();
       function step(now) {
-        const el = Math.min(D - 0.001, (now - t0) / 1000);
+        const el = Math.min(exportDur - 0.001, (now - t0) / 1000);
         exportFrame(el, el);
-        recPct.textContent = `${Math.min(100, Math.round(((now - t0) / 1000 / D) * 100))}%`;
-        if ((now - t0) / 1000 < D) requestAnimationFrame(step);
+        recPct.textContent = `${Math.min(100, Math.round(((now - t0) / 1000 / exportDur) * 100))}%`;
+        if ((now - t0) / 1000 < exportDur) requestAnimationFrame(step);
         else setTimeout(() => { recorder.stop(); resolve(); }, 150);
       }
       requestAnimationFrame(step);
@@ -572,7 +639,7 @@ async function runExport(){
     return;
   }
 
-  const fileName = `lil_kid_11s.${ext}`;
+  const fileName = `lil_kid_${secLabel}s.${ext}`;
   lastExportUrl = URL.createObjectURL(blob);
   try { lastExportFile = new File([blob], fileName, { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' }); } catch(e){}
   const link = $('recSaveLink');
@@ -581,7 +648,7 @@ async function runExport(){
   $('recShareBtn').style.display = (lastExportFile && navigator.canShare && navigator.canShare({ files: [lastExportFile] })) ? 'inline-block' : 'none';
   if (!isPhone) { try { link.click(); } catch(e){} }
   recPct.textContent = '100%';
-  recSub.textContent = 'Render selesai! Ketuk tombol di bawah untuk menyimpan video:';
+  recSub.textContent = `Render ${secLabel} detik selesai! Ketuk tombol di bawah untuk menyimpan:`;
   recActions.style.display = 'flex';
 }
 
@@ -609,22 +676,30 @@ function updateLivingEffects(now){
 function update(tlv, clock, forceCamera = false){
   const m = motionAt(tlv);
   pivot.rotation.y = m.yaw + CONFIG.baseYawDeg * DEG;
-  pivot.rotation.x = m.pitch + Math.sin(clock * 2.1) * 0.012;
+  pivot.rotation.x = m.pitch + Math.sin(clock * 2.1) * 0.015;
   pivot.rotation.z = m.roll;
 
   holder.position.y = Math.sin((2 * Math.PI * tlv) / 5.5) * CONFIG.hover;
 
-  // Dynamic Camera Dolly + Handheld Micro-Shake (otomatis nonaktif jika user sedang drag manual)
+  // Cahaya merah menyapu mengelilingi model + micro-strobe saat puncak putaran
+  const sweepAngle = (2 * Math.PI * tlv) / D;
+  const strobe = m.glitch > 0.15 ? (0.6 + 0.9 * Math.abs(Math.sin(clock * 45.0))) : 1.0;
+  sweepLight.intensity = 60 * strobe;
+  sweepLight.position.set(Math.sin(sweepAngle) * 4.8, 2.0 + Math.cos(sweepAngle * 2) * 0.9, 4.0);
+
+  // Dynamic Camera Dolly + Handheld Micro-Shake
   if (!userInteracting || forceCamera) {
-    const shakeX = Math.sin(clock * 1.9) * 0.016 + Math.sin(clock * 4.3) * 0.006 * (0.3 + m.speed);
-    const shakeY = Math.cos(clock * 1.6) * 0.014 + Math.cos(clock * 3.7) * 0.006 * (0.3 + m.speed);
-    controls.target.set(shakeX * 0.5, shakeY * 0.5, 0);
+    const shakeX = Math.sin(clock * 2.2) * 0.028 + Math.sin(clock * 4.8) * 0.010 * m.speed;
+    const shakeY = Math.cos(clock * 1.9) * 0.024 + Math.cos(clock * 4.1) * 0.010 * m.speed;
+    controls.target.set(shakeX * 0.45, shakeY * 0.45, 0);
     camera.position.set(shakeX, shakeY, baseDist * m.zoom);
   }
 
-  // Update shader Chromatic Aberration & Film Grain
-  awgePostPass.uniforms.uTime.value = clock;
-  awgePostPass.uniforms.uAberration.value = 0.0014 + m.speed * 0.0022;
+  // Update shader Chromatic Aberration, Glitch & Speed
+  awgeComboPass.uniforms.uTime.value = clock;
+  awgeComboPass.uniforms.uAberration.value = 0.0052 + m.speed * 0.006;
+  awgeComboPass.uniforms.uGlitch.value = m.glitch;
+  awgeComboPass.uniforms.uSpeed.value = m.speed;
 
   if (modelReady) updateLivingEffects(clock);
 }
@@ -636,7 +711,7 @@ renderer.setAnimationLoop(() => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const clock = now / 1000;
-    tl = (tl + dt) % D;
+    tl = (tl + dt) % (D * 2);
 
     update(tl, clock);
     controls.update();
